@@ -9,8 +9,11 @@ const env = require("./config/env");
 const { pool } = require("./config/db");
 const { notFound, errorHandler } = require("./middleware/errorMiddleware");
 const { trafficMonitor } = require("./middleware/trafficMonitor");
+const { apiGateway } = require("./middleware/apiGateway");
 const { inputSanitizerMiddleware } = require("./security/inputSanitizer");
-const { authLimiter, publicGetLimiter, writeLimiter } = require("./middleware/rateLimitMiddleware");
+const { authLimiter } = require("./middleware/rateLimitMiddleware");
+const { getAllBreakerSnapshots } = require("./utils/circuitBreaker");
+const { appCache } = require("./utils/cache");
 const validate = require("./middleware/validateMiddleware");
 const authValidators = require("./validators/authValidators");
 const authController = require("./controllers/authController");
@@ -45,8 +48,10 @@ app.use(helmet({
   contentSecurityPolicy: {
     directives: {
       defaultSrc: ["'self'"],
-      scriptSrc: ["'self'", "'unsafe-inline'", "https://accounts.google.com", "https://apis.google.com"],
-      styleSrc: ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com"],
+      // Production Vite bundle & Google Sign-In use external module/HTTPS scripts only (no inline executable scripts)
+      scriptSrc: ["'self'", "https://accounts.google.com", "https://apis.google.com"],
+      // style-src retains 'unsafe-inline' for React style={{}} props and Framer Motion runtime styles, plus Google GSI stylesheet
+      styleSrc: ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com", "https://accounts.google.com"],
       fontSrc: ["'self'", "https://fonts.gstatic.com"],
       imgSrc: ["'self'", "data:", "https:", "blob:"],
       connectSrc: ["'self'", "https://accounts.google.com"],
@@ -115,9 +120,20 @@ app.use("/uploads", (req, res, next) => {
   dotfiles: "deny"
 }));
 
-// Health check endpoints - /health verifies process and DB health
-// Health check endpoints — returns minimal status without exposing environment or stack traces
-app.get(["/health", "/api/health"], async (req, res) => {
+// Liveness probe (process up, no DB dependency)
+app.get(["/health/live", "/api/health/live"], (req, res) => {
+  res.json({
+    success: true,
+    message: "Bylot API process is live",
+    data: {
+      status: "up",
+      uptimeSeconds: Math.floor(process.uptime())
+    }
+  });
+});
+
+// Readiness / Health check endpoints - verifies process, DB connectivity, and circuit status
+app.get(["/health", "/api/health", "/ready", "/api/ready", "/health/ready", "/api/health/ready"], async (req, res) => {
   try {
     const connection = await pool.getConnection();
     try {
@@ -125,7 +141,12 @@ app.get(["/health", "/api/health"], async (req, res) => {
       res.json({
         success: true,
         message: "Bylot API and Database are healthy",
-        data: { status: "up", database: "connected" }
+        data: {
+          status: "up",
+          database: "connected",
+          circuits: getAllBreakerSnapshots(),
+          cache: appCache.getStats()
+        }
       });
     } finally {
       connection.release();
@@ -134,7 +155,11 @@ app.get(["/health", "/api/health"], async (req, res) => {
     res.status(503).json({
       success: false,
       message: "Database connection unavailable",
-      data: { status: "down", database: "disconnected" }
+      data: {
+        status: "down",
+        database: "disconnected",
+        circuits: getAllBreakerSnapshots()
+      }
     });
   }
 });
@@ -161,13 +186,8 @@ app.get(["/health/db", "/api/health/db"], async (req, res) => {
   }
 });
 
-// Per-IP rate limiting on API: generous for GET, stricter for writes
-app.use("/api", (req, res, next) => {
-  if (req.method === "GET") {
-    return publicGetLimiter(req, res, next);
-  }
-  return writeLimiter(req, res, next);
-});
+// Unified API Gateway middleware covering all /api and /mcp routes (correlation ID, timing, no-store default, rate limits)
+app.use(["/api", "/mcp"], apiGateway);
 
 // Public config endpoint - safe, non-blocking, returns only safe public keys
 app.get("/api/config", (req, res) => {

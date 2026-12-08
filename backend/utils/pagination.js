@@ -5,12 +5,13 @@ function getPagination(query) {
   return { page, limit, offset };
 }
 
-function buildMeta(total, page, limit) {
+function buildMeta(total, page, limit, extra = {}) {
   return {
     total,
     page,
     limit,
-    totalPages: Math.ceil(total / limit)
+    totalPages: Math.ceil(total / limit),
+    ...extra
   };
 }
 

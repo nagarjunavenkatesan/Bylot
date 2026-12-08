@@ -24,30 +24,40 @@ async function verifyReportArchiveAndBackupDecryption() {
     liveDataIntegrityAfterDeletion: null
   };
 
-  // 1. Snapshot live database counts before report generation
-  const [[{ countUsersBefore }]] = await pool.query("SELECT COUNT(*) as countUsersBefore FROM users");
-  const [[{ countProductsBefore }]] = await pool.query("SELECT COUNT(*) as countProductsBefore FROM products");
-
-  // Clean any old test records for period
-  await pool.query("DELETE FROM admin_report_archives WHERE report_id LIKE 'BYLOT-REPORT-TEST-%'");
-
-  // 2. Generate a 30-day report archive
-  console.log("[1/7] Generating 30-day encrypted evidence report archive...");
-  const t0 = process.hrtime.bigint();
-  const initRes = await reportArchiveService.initiateReportGeneration({
-    periodDays: 30,
-    adminUserId: 1
-  });
+  // 0. Create temporary admin user so script does not assume user id = 1 exists (e.g., after Jest cleanups)
+  const tempAdminEmail = `verify_archive_admin_${Date.now()}_${crypto.randomBytes(4).toString("hex")}@bylot.test`;
+  const [adminInsert] = await pool.execute(
+    `INSERT INTO users (name, email, password_hash, role, status, email_verified_at, token_version)
+     VALUES (?, ?, ?, 'admin', 'active', NOW(), 1)`,
+    ["Report Archive Verifier", tempAdminEmail, crypto.randomBytes(32).toString("hex")]
+  );
+  const tempAdminId = adminInsert.insertId;
 
   let report = null;
-  const pollStart = Date.now();
-  while (Date.now() - pollStart < 15000) {
-    report = await reportArchiveService.findReportArchive(initRes.id);
-    if (report && (report.status === "READY" || report.status === "FAILED")) {
-      break;
+  try {
+    // 1. Snapshot live database counts before report generation
+    const [[{ countUsersBefore }]] = await pool.query("SELECT COUNT(*) as countUsersBefore FROM users");
+    const [[{ countProductsBefore }]] = await pool.query("SELECT COUNT(*) as countProductsBefore FROM products");
+
+    // Clean any old test records for period
+    await pool.query("DELETE FROM admin_report_archives WHERE report_id LIKE 'BYLOT-REPORT-TEST-%'");
+
+    // 2. Generate a 30-day report archive
+    console.log("[1/7] Generating 30-day encrypted evidence report archive...");
+    const t0 = process.hrtime.bigint();
+    const initRes = await reportArchiveService.initiateReportGeneration({
+      periodDays: 30,
+      adminUserId: tempAdminId
+    });
+
+    const pollStart = Date.now();
+    while (Date.now() - pollStart < 15000) {
+      report = await reportArchiveService.findReportArchive(initRes.id);
+      if (report && (report.status === "READY" || report.status === "FAILED")) {
+        break;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 100));
     }
-    await new Promise((resolve) => setTimeout(resolve, 100));
-  }
 
   if (!report || report.status !== "READY") {
     throw new Error(`Report generation failed or timed out: ${report?.status} - ${report?.error_message}`);
@@ -102,7 +112,7 @@ async function verifyReportArchiveAndBackupDecryption() {
 
   mockRes.on("data", (chunk) => chunks.push(chunk));
 
-  await reportArchiveService.streamDecryptedArchive(report, mockRes, 1);
+    await reportArchiveService.streamDecryptedArchive(report, mockRes, tempAdminId);
   await new Promise((resolve) => mockRes.on("end", resolve));
 
   const decryptedBuffer = Buffer.concat(chunks);
@@ -179,9 +189,9 @@ async function verifyReportArchiveAndBackupDecryption() {
   console.log(`      ✓ Secret check: Plaintext master key is NEVER stored in database.`);
   results.plaintextSecretLeakCheck = "PASSED";
 
-  // 9. Verify Report Deletion Safety (Never touches live data)
-  console.log("\n[6/7] Testing secure report deletion and verifying live data immunity...");
-  await reportArchiveService.deleteReportArchive(report.id, 1);
+    // 9. Verify Report Deletion Safety (Never touches live data)
+    console.log("\n[6/7] Testing secure report deletion and verifying live data immunity...");
+    await reportArchiveService.deleteReportArchive(report.id, tempAdminId);
   console.log(`      ✓ Report delete executed: ${report.report_id}`);
 
   const fileStillExists = fs.existsSync(report.file_path);
@@ -205,19 +215,25 @@ async function verifyReportArchiveAndBackupDecryption() {
   console.log(`      ✓ Live data immunity: Users (${countUsersAfter}) and Products (${countProductsAfter}) completely untouched.`);
   results.liveDataIntegrityAfterDeletion = "PASSED";
 
-  // Clean up soft-deleted test row from DB
-  await pool.query("DELETE FROM admin_report_archives WHERE id = ?", [report.id]);
+    // Clean up soft-deleted test row from DB
+    await pool.query("DELETE FROM admin_report_archives WHERE id = ?", [report.id]);
 
-  console.log("\n[7/7] Summary of cryptographic and archive benchmarks:");
-  console.log(`      - Generation duration: ${generationDurationMs.toFixed(2)} ms`);
-  console.log(`      - Decryption duration: ${decryptionDurationMs.toFixed(2)} ms`);
-  console.log(`      - Compression & Encryption: WebP + Zip + AES-256-GCM Envelope Encryption`);
+    console.log("\n[7/7] Summary of cryptographic and archive benchmarks:");
+    console.log(`      - Generation duration: ${generationDurationMs.toFixed(2)} ms`);
+    console.log(`      - Decryption duration: ${decryptionDurationMs.toFixed(2)} ms`);
+    console.log(`      - Compression & Encryption: WebP + Zip + AES-256-GCM Envelope Encryption`);
 
-  console.log("\n=================================================================");
-  console.log("   ✅ REPORT ARCHIVE, ENCRYPTION & DELETION TEST: PASS           ");
-  console.log("=================================================================\n");
+    console.log("\n=================================================================");
+    console.log("   ✅ REPORT ARCHIVE, ENCRYPTION & DELETION TEST: PASS           ");
+    console.log("=================================================================\n");
 
-  return results;
+    return results;
+  } finally {
+    if (report?.id) {
+      await pool.query("DELETE FROM admin_report_archives WHERE id = ?", [report.id]).catch(() => {});
+    }
+    await pool.execute("DELETE FROM users WHERE id = ?", [tempAdminId]).catch(() => {});
+  }
 }
 
 if (require.main === module) {

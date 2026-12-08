@@ -58,3 +58,4 @@ else
 fi
 
 echo "[$(date -u +"%Y-%m-%dT%H:%M:%SZ")] Database restored successfully from ${BACKUP_FILE}."
+

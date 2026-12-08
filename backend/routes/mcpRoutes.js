@@ -6,9 +6,10 @@ const auditLogger = require("../security/auditLogger");
 const accountLockout = require("../security/accountLockout");
 const tokenBlacklist = require("../security/tokenBlacklist");
 const { authenticate, authorize } = require("../middleware/authMiddleware");
+const { mcpAiLimiter } = require("../middleware/rateLimitMiddleware");
 
-// CRITICAL SECURITY: Protect ALL /mcp routes (including manifest) with Admin authentication
-router.use(authenticate, authorize("admin"));
+// CRITICAL SECURITY: Protect ALL /mcp routes (including manifest) with Admin authentication & per-user 20 req/min rate limit
+router.use(authenticate, authorize("admin"), mcpAiLimiter);
 
 // GET /mcp/manifest - MCP Capability Description (Admin Only)
 router.get("/manifest", (req, res) => {

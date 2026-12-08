@@ -192,6 +192,7 @@ async function runBackupAndRestoreTest() {
   console.log("\n=================================================");
   console.log("   ✅ DATABASE BACKUP & RESTORE TEST: PASS       ");
   console.log("=================================================\n");
+  console.log("BACKUP_RESTORE_RESULT: PASS");
 
   return {
     status: "PASS",
@@ -211,6 +212,7 @@ if (require.main === module) {
     })
     .catch((err) => {
       console.error("\n❌ BACKUP & RESTORE TEST FAILED:", err.message);
+      console.error("BACKUP_RESTORE_RESULT: FAIL");
       process.exit(1);
     });
 }

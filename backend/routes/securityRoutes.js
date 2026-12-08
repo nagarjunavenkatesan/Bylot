@@ -4,6 +4,9 @@ const { authenticate, authorize } = require("../middleware/authMiddleware");
 const auditLogger = require("../security/auditLogger");
 const accountLockout = require("../security/accountLockout");
 const tokenBlacklist = require("../security/tokenBlacklist");
+const { getAllBreakerSnapshots } = require("../utils/circuitBreaker");
+const { appCache } = require("../utils/cache");
+const { getGatewayStats } = require("../middleware/apiGateway");
 
 // All Security Dashboard Endpoints require Admin Authentication
 router.use(authenticate, authorize("admin"));
@@ -22,6 +25,9 @@ router.get("/status", (req, res) => {
       auditStats: stats,
       activeLockouts: lockouts,
       revokedTokens: tokens,
+      circuitBreakers: getAllBreakerSnapshots(),
+      cacheStats: appCache.getStats(),
+      gatewayStats: getGatewayStats(),
       timestamp: new Date().toISOString()
     }
   });

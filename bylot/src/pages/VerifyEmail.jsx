@@ -11,6 +11,8 @@ const verifySEO = pageSEO({
     noindex: true,
 });
 
+const verificationRequests = new Map();
+
 export default function VerifyEmail() {
   const [searchParams] = useSearchParams();
   const token = searchParams.get('token') || '';
@@ -23,7 +25,13 @@ export default function VerifyEmail() {
     if (!token) return;
 
     let isMounted = true;
-    apiRequest(`/api/auth/verify-email?token=${encodeURIComponent(token)}`)
+    let request = verificationRequests.get(token);
+    if (!request) {
+      request = apiRequest(`/api/auth/verify-email?token=${encodeURIComponent(token)}`);
+      verificationRequests.set(token, request);
+    }
+
+    request
       .then(() => {
         if (isMounted) {
           setSuccess(true);

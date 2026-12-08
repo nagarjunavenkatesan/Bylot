@@ -64,3 +64,4 @@ Bylot is a full-stack hyperlocal marketplace web and mobile ecosystem connecting
 1. **DNS Delegation (Owner Action):** `bylot.in` must point via A record to the target VPS IP. Currently returns `EAI_AGAIN` (unresolvable).
 2. **Production Secrets Injection (Owner Action):** Strong cryptographic keys must be generated and populated into production `.env`.
 3. **SSL Certificate Issuance (Server Action):** Certbot Let's Encrypt certificates must be requested once DNS propagates.
+

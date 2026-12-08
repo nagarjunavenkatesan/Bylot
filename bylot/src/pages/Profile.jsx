@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import ProductCard from '../components/ProductCard';
 import PageTransition from '../components/PageTransition';
@@ -21,16 +21,7 @@ const Profile = () => {
     const [myItems, setMyItems] = useState([]);
     const [loadingItems, setLoadingItems] = useState(true);
 
-    useEffect(() => {
-        if (authLoading) return;
-        if (!user) {
-            navigate('/login');
-            return;
-        }
-        fetchMyItems();
-    }, [user, authLoading, navigate]);
-
-    const fetchMyItems = async () => {
+    const fetchMyItems = useCallback(async () => {
         if (!user || (user.role !== 'seller' && user.role !== 'admin')) {
             setLoadingItems(false);
             return;
@@ -65,7 +56,16 @@ const Profile = () => {
         } finally {
             setLoadingItems(false);
         }
-    };
+    }, [user]);
+
+    useEffect(() => {
+        if (authLoading) return;
+        if (!user) {
+            navigate('/login');
+            return;
+        }
+        fetchMyItems();
+    }, [user, authLoading, navigate, fetchMyItems]);
 
     const handleDelete = async (id) => {
         try {
@@ -78,8 +78,8 @@ const Profile = () => {
         }
     };
 
-    const handleLogout = () => {
-        logout();
+    const handleLogout = async () => {
+        await logout();
         navigate('/login');
     };
 

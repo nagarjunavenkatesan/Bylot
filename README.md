@@ -25,7 +25,6 @@ BYLOT is built as an enterprise-grade full-stack web application designed for hi
 ### Key Components:
 - **Frontend (`bylot/`):** React 18, Vite, Framer Motion, React Router DOM, React Icons, Leaflet Maps.
 - **Backend (`backend/`):** Node.js 22, Express, MySQL2 Connection Pool, Helmet, CORS, JWT Auth, Google Auth Library, Multer.
-- **Mobile Integration (`android-retrofit-example/`):** Native Android client communicating with BYLOT REST endpoints.
 - **Database:** MySQL 8.0 with InnoDB, foreign key constraints, indexes on categories, expiry dates, and locations.
 
 ---

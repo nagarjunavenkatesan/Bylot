@@ -4,23 +4,22 @@ const AppError = require("../utils/AppError");
 const asyncHandler = require("../utils/asyncHandler");
 const { getPagination, buildMeta } = require("../utils/pagination");
 const { baseProductQuery, baseProductCountQuery } = require("../models/productModel");
+const { appCache } = require("../utils/cache");
 
-let cachedCategories = null;
-let cachedCategoriesTimestamp = 0;
 const CATEGORY_CACHE_TTL_MS = 60 * 1000; // 60 seconds
+const CATEGORY_PRODUCTS_CACHE_TTL_MS = 30 * 1000; // 30 seconds
 
 const getCategories = asyncHandler(async (req, res) => {
-  const now = Date.now();
-  if (cachedCategories && (now - cachedCategoriesTimestamp < CATEGORY_CACHE_TTL_MS)) {
-    res.set("Cache-Control", "public, max-age=60, stale-while-revalidate=120");
-    return success(res, "Categories fetched successfully (cached)", cachedCategories);
+  res.set("Cache-Control", "public, max-age=60, stale-while-revalidate=120");
+  const cached = appCache.get("categories", "all_active");
+  if (cached) {
+    res.set("X-Cache", "HIT");
+    return success(res, "Categories fetched successfully", cached);
   }
 
   const [rows] = await pool.execute("SELECT * FROM categories WHERE is_active = TRUE ORDER BY name ASC");
-  cachedCategories = rows;
-  cachedCategoriesTimestamp = now;
-
-  res.set("Cache-Control", "public, max-age=60, stale-while-revalidate=120");
+  appCache.set("categories", "all_active", rows, CATEGORY_CACHE_TTL_MS);
+  res.set("X-Cache", "MISS");
   return success(res, "Categories fetched successfully", rows);
 });
 
@@ -35,6 +34,14 @@ const getCategoryProducts = asyncHandler(async (req, res) => {
   const safePage = Math.max(1, Number(page) || 1);
   const safeOffset = (safePage - 1) * safeLimit;
 
+  const cacheKey = `cat_${categoryId}_p${safePage}_l${safeLimit}`;
+  res.set("Cache-Control", "public, max-age=30, stale-while-revalidate=60");
+  const cached = appCache.get("category_products", cacheKey);
+  if (cached) {
+    res.set("X-Cache", "HIT");
+    return success(res, "Category products fetched successfully", cached.products, 200, cached.meta);
+  }
+
   const [categories] = await pool.execute("SELECT id, name FROM categories WHERE id = ? AND is_active = TRUE", [categoryId]);
   if (!categories[0]) throw new AppError("Category not found", 404);
 
@@ -47,7 +54,11 @@ const getCategoryProducts = asyncHandler(async (req, res) => {
     )
   ]);
 
-  return success(res, "Category products fetched successfully", products, 200, buildMeta(countRows[0]?.total || 0, safePage, safeLimit));
+  const meta = buildMeta(countRows[0]?.total || 0, safePage, safeLimit);
+  appCache.set("category_products", cacheKey, { products, meta }, CATEGORY_PRODUCTS_CACHE_TTL_MS);
+  res.set("X-Cache", "MISS");
+
+  return success(res, "Category products fetched successfully", products, 200, meta);
 });
 
 module.exports = {

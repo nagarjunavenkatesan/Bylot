@@ -22,6 +22,7 @@ const getStatesAndUTs = asyncHandler(async (req, res) => {
     type: r.type
   })).sort((a, b) => a.name.localeCompare(b.name));
 
+  res.set("Cache-Control", "public, max-age=86400");
   return success(res, "States and Union Territories fetched successfully", {
     country: "India",
     totalStates: INDIA_STATES.length,
@@ -45,6 +46,7 @@ const getDistricts = asyncHandler(async (req, res) => {
 
   const districts = getDistrictsForRegion(region.code);
 
+  res.set("Cache-Control", "public, max-age=86400");
   return success(res, `Districts for ${region.name} fetched successfully`, {
     country: "India",
     state: region.name,

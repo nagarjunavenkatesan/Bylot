@@ -182,4 +182,127 @@ curl -I https://bylot.in/category/nonexistent-xyz
 
 # 5. Security Headers
 curl -I https://bylot.in/ | grep -Ei "(strict-transport|x-content-type|x-frame|content-security)"
+
+---
+
+## 8. Post-Deployment Operations
+
+### 8.1 Certbot Auto-Renewal
+```bash
+# Test renewal (dry run)
+sudo certbot renew --dry-run
+
+# Auto-renewal is handled by systemd timer (certbot.timer)
+sudo systemctl status certbot.timer
+```
+
+### 8.2 Docker Compose Management
+```bash
+# View logs
+cd /var/www/bylot
+docker compose logs -f backend
+
+# Restart a single service
+docker compose restart backend
+
+# Update & rebuild
+git pull
+docker compose build --no-cache
+docker compose up -d
+
+# Full stack restart
+docker compose down && docker compose up -d
+
+# Clean up unused images
+docker image prune -a
+```
+
+### 8.3 Automated Daily Backup (7-Day Retention) & Monthly Restore Drill
+```bash
+# Daily backup cron at 03:00 UTC using scripts/backup.sh with 7-day retention
+0 3 * * * RETENTION_DAYS=7 /var/www/bylot/scripts/backup.sh >> /var/log/bylot-backup.log 2>&1
+
+# Monthly restore drill (1st of every month against a temporary _test DB, never live DB):
+# docker compose exec -T mysql mysql -uroot -p"${MYSQL_ROOT_PASSWORD}" -e "DROP DATABASE IF EXISTS bylot_drill_test; CREATE DATABASE bylot_drill_test;"
+# DB_NAME=bylot_drill_test bash /var/www/bylot/scripts/restore.sh /var/backups/bylot/mysql/<latest_backup>.sql.gz
+```
+
+### 8.4 Monitoring, Uptime Checks & Disk-Space Alerts
+- **External Uptime Check (UptimeRobot / Better Stack):**
+  - Liveness check (every 60s): `GET https://bylot.in/health/live` (HTTP 200, no DB query)
+  - Readiness check (every 60s): `GET https://bylot.in/ready` (HTTP 200 when MySQL reachable; alerts immediately on HTTP 503)
+- **Disk-Space Alert Cron (checks `/` every 15 minutes and logs/alerts above 80%):**
+```bash
+*/15 * * * * df -P / | awk 'NR==2 {gsub("%",""); if ($5 >= 80) system("logger -t bylot-disk \"WARNING: disk usage at " $5 "%\"")}'
+```
+- **Weekly Dependency Audit Reminder (`crontab -e`):**
+```bash
+0 9 * * 1 cd /var/www/bylot && npm --prefix backend audit --omit=dev >> /var/log/bylot-audit.log 2>&1 && npm --prefix bylot audit --omit=dev >> /var/log/bylot-audit.log 2>&1
+```
+- **MySQL Slow-Query Logging (`long_query_time=0.5`):**
+  Enabled by default in `docker-compose.yml` (`--slow-query-log=ON --long-query-time=0.5 --slow-query-log-file=/var/lib/mysql/mysql-slow.log`):
+```bash
+docker compose exec mysql mysqldumpslow -s t -t 20 /var/lib/mysql/mysql-slow.log
+```
+```bash
+# Container health status
+docker compose ps
+
+# Backend health & readiness endpoints
+curl -s https://bylot.in/health/live | jq .
+curl -s https://bylot.in/ready | jq .
+df -h /var/www/bylot
+docker stats --no-stream
+```
+
+### 8.5 Rollback Procedure
+```bash
+# If a deployment breaks:
+cd /var/www/bylot
+git log --oneline -5  # find previous commit
+git checkout <previous-commit-hash>
+docker compose build --no-cache
+docker compose up -d
+```
+
+### 8.6 Security Hardening (Optional)
+```bash
+# Fail2ban for SSH
+sudo apt install -y fail2ban
+sudo systemctl enable --now fail2ban
+
+# UFW firewall (allow only 22, 80, 443)
+sudo ufw allow 22/tcp
+sudo ufw allow 80/tcp
+sudo ufw allow 443/tcp
+sudo ufw enable
+
+# Disable root SSH login
+sudo sed -i 's/^PermitRootLogin yes/PermitRootLogin no/' /etc/ssh/sshd_config
+sudo systemctl reload ssh
+```
+
+### 8.7 Log Rotation (Docker JSON File)
+Confirmed active in `docker-compose.prod.yml` (`driver: "json-file"`):
+- `mysql` and `backend`: `max-size: "50m"`, `max-file: "5"` (capped at 250 MB per container)
+- `frontend`: `max-size: "20m"`, `max-file: "3"` (capped at 60 MB)
+- Located at `/var/lib/docker/containers/<container-id>/*.log`
+
+---
+
+## 9. Troubleshooting Quick Reference
+
+| Symptom | Check | Fix |
+|---------|-------|-----|
+| Container unhealthy | `docker compose logs <service>` | Fix env, restart |
+| 502 Bad Gateway | Backend not healthy | `docker compose restart backend` |
+| SSL cert expired | `certbot certificates` | `sudo certbot renew` |
+| CORS errors | `.env` ALLOWED_ORIGINS | Match exact domain |
+| DB connection failed | `docker compose logs mysql` | Check DB_PASSWORD matches |
+| Uploads 404 | Volume mount `uploads_data` | `docker compose up -d` recreates |
+| Admin 2FA not working | ENCRYPTION_KEY set? | Must be 32+ chars in `.env` |
+
+---
+
+**Deployment complete.** Run the smoke tests in Section 7 to verify.
 ```

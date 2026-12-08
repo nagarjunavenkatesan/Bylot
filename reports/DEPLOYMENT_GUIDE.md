@@ -118,3 +118,4 @@ Add the following line to run daily backups at 2:00 AM UTC:
 ```cron
 0 2 * * * /var/www/bylot/scripts/backup.sh >> /var/log/bylot_backup.log 2>&1
 ```
+

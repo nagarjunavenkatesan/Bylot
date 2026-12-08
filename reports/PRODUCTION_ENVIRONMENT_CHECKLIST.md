@@ -25,7 +25,7 @@
 | `ENCRYPTION_KEY` | **YES** | 64 hex chars | 32-byte hexadecimal | AES-256-GCM encryption for archives/2FA |
 | `FRONTEND_URL` | **YES** | - | `https://bylot.in` | Canonical client domain |
 | `ALLOWED_ORIGINS` | **YES** | - | `https://bylot.in,https://www.bylot.in` | CORS whitelist |
-| `TRUST_PROXY_HOPS` | **YES** | - | `2` | Nginx reverse proxy hop count |
+| `TRUST_PROXY_HOPS` | **YES** | - | `1` | Proxy hops: Nginx = 1, Cloudflare + Nginx = 2 |
 | `GOOGLE_CLIENT_ID` | NO | - | `.apps.googleusercontent.com` | Google OAuth Client ID |
 | `GOOGLE_CLIENT_SECRET`| NO | - | Secret string | Google OAuth Client Secret |
 | `SMTP_HOST` | NO | - | `smtp.sendgrid.net` / `smtp.resend.com` | Production transactional email host |
@@ -44,3 +44,4 @@
 | `VITE_GOOGLE_CLIENT_ID` | NO | Production Client ID | Provided by owner if Google Sign-In is active |
 
 *CRITICAL RULE:* Never prefix private server secrets or database passwords with `VITE_`. Any variable starting with `VITE_` is statically compiled into public JavaScript bundles.
+

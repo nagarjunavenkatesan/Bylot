@@ -1,8 +1,9 @@
 const express = require("express");
 const router = express.Router();
 const { pool } = require("../config/db");
+const env = require("../config/env");
 
-const BASE_URL = "https://bylot.in";
+const BASE_URL = env.siteUrl;
 const ITEMS_PER_PRODUCT_SITEMAP = 2500;
 
 const STATIC_PAGES = [

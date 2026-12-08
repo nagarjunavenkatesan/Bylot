@@ -3,6 +3,10 @@ services:
     image: mysql:8.0
     container_name: bylot-mysql
     restart: unless-stopped
+    command:
+      - --slow-query-log=ON
+      - --long-query-time=0.5
+      - --slow-query-log-file=/var/lib/mysql/mysql-slow.log
     environment:
       MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?MYSQL_ROOT_PASSWORD must be set}
       MYSQL_DATABASE: ${DB_NAME:-bylot}
@@ -57,7 +61,7 @@ services:
       REPORT_PERIOD_DAYS: ${REPORT_PERIOD_DAYS:-30}
       ARCHIVE_RETENTION_DAYS: ${ARCHIVE_RETENTION_DAYS:-365}
       REPORT_ENCRYPTION_KEY: ${REPORT_ENCRYPTION_KEY:-${ENCRYPTION_KEY:-}}
-      TRUST_PROXY_HOPS: ${TRUST_PROXY_HOPS:-2}
+      TRUST_PROXY_HOPS: ${TRUST_PROXY_HOPS:-1}
       SKIP_SMTP_CHECK: ${SKIP_SMTP_CHECK:-false}
     volumes:
       - uploads_data:/app/uploads
@@ -69,7 +73,7 @@ services:
     ports:
       - "127.0.0.1:5000:5000"
     healthcheck:
-      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:5000/health"]
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:5000/ready"]
       interval: 15s
       timeout: 5s
       retries: 3

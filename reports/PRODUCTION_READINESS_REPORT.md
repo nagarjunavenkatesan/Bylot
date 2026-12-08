@@ -48,3 +48,4 @@ The Bylot software artifact is in an optimized, fully hardened state.
 
 **Recommendation: CONDITIONAL PRODUCTION GO**  
 The owner should proceed with VPS provisioning, BigRock DNS configuration, and production secrets injection as detailed in `reports/DEPLOYMENT_GUIDE.md`.
+

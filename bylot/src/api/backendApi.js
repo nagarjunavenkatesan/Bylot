@@ -188,9 +188,47 @@ function onRefreshed(newToken) {
     refreshSubscribers = [];
 }
 
+const DEFAULT_REQUEST_TIMEOUT_MS = Number(import.meta.env?.VITE_API_TIMEOUT_MS || 15000);
+
+async function fetchWithTimeout(url, options = {}, timeoutMs = DEFAULT_REQUEST_TIMEOUT_MS) {
+    const controller = new AbortController();
+    const externalSignal = options.signal;
+    let timedOut = false;
+
+    const onExternalAbort = () => controller.abort();
+    if (externalSignal) {
+        if (externalSignal.aborted) controller.abort();
+        else externalSignal.addEventListener('abort', onExternalAbort, { once: true });
+    }
+
+    const timer = setTimeout(() => {
+        timedOut = true;
+        controller.abort();
+    }, timeoutMs);
+
+    try {
+        return await fetch(url, {
+            ...options,
+            signal: controller.signal,
+        });
+    } catch (err) {
+        if (timedOut) {
+            const timeoutErr = new Error('Request timed out. Please check your connection and try again.');
+            timeoutErr.code = 'ETIMEDOUT';
+            throw timeoutErr;
+        }
+        throw err;
+    } finally {
+        clearTimeout(timer);
+        if (externalSignal) {
+            externalSignal.removeEventListener('abort', onExternalAbort);
+        }
+    }
+}
+
 export async function silentRefresh() {
     try {
-        const response = await fetch(`${API_BASE_URL}/api/auth/refresh-token`, {
+        const response = await fetchWithTimeout(`${API_BASE_URL}/api/auth/refresh-token`, {
             method: 'POST',
             credentials: 'include',
             headers: {
@@ -198,7 +236,7 @@ export async function silentRefresh() {
                 'X-Requested-With': 'bylot',
                 'Accept': 'application/json'
             }
-        });
+        }, 8000);
         if (!response.ok) {
             setAccessToken(null);
             return null;
@@ -220,23 +258,24 @@ export async function silentRefresh() {
 export async function apiRequest(path, options = {}, isRetry = false) {
     const normalizedPath = path.startsWith('/') ? path : `/${path}`;
     const requestUrl = `${API_BASE_URL}${normalizedPath}`;
+    const { timeoutMs, ...fetchOptions } = options;
 
     const headers = {
         Accept: 'application/json',
         'X-Requested-With': 'bylot',
-        ...(options.body instanceof FormData ? {} : { 'Content-Type': 'application/json' }),
-        ...options.headers,
+        ...(fetchOptions.body instanceof FormData ? {} : { 'Content-Type': 'application/json' }),
+        ...fetchOptions.headers,
     };
 
     if (inMemoryAccessToken && !headers['Authorization']) {
         headers['Authorization'] = `Bearer ${inMemoryAccessToken}`;
     }
 
-    const response = await fetch(requestUrl, {
-        ...options,
+    const response = await fetchWithTimeout(requestUrl, {
+        ...fetchOptions,
         credentials: 'include',
         headers,
-    });
+    }, timeoutMs || DEFAULT_REQUEST_TIMEOUT_MS);
 
     // Handle 401 session expiry with automatic refresh token rotation and request retry
     const isAuthEndpoint = normalizedPath.includes('/auth/login') ||

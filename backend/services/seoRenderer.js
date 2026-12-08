@@ -1,6 +1,7 @@
 const { pool } = require("../config/db");
+const env = require("../config/env");
 
-const BASE_URL = "https://bylot.in";
+const BASE_URL = env.siteUrl;
 const DEFAULT_IMAGE = `${BASE_URL}/og-image.png`;
 
 const VALID_CITIES = ["bengaluru", "chennai", "coimbatore", "trichy", "mumbai", "hyderabad"];

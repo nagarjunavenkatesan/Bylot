@@ -49,3 +49,4 @@ if [ "${CONFIG_STATUS}" = "200" ]; then
 else
   echo "    [NOTICE] ${TARGET_HOST}/api/config returned status ${CONFIG_STATUS}."
 fi
+

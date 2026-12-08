@@ -3,7 +3,8 @@ const https = require("https");
 const fs = require("fs");
 const app = require("./app");
 const env = require("./config/env");
-const { pingDatabase } = require("./config/db");
+const { pool, pingDatabase } = require("./config/db");
+const { startCachePrewarmer, stopCachePrewarmer } = require("./controllers/productController");
 
 let serverInstance = null;
 
@@ -30,29 +31,28 @@ process.on("unhandledRejection", (reason) => {
   gracefulShutdown(reason instanceof Error ? reason : new Error(String(reason)));
 });
 
-process.on("SIGTERM", () => {
-  console.log("SIGTERM signal received: closing HTTP server");
+async function closeAllResources(signal) {
+  console.log(`${signal} signal received: closing HTTP server and DB pool`);
+  stopCachePrewarmer();
+  const closePool = () => pool.end().catch(() => {});
   if (serverInstance) {
-    serverInstance.close(() => {
-      console.log("HTTP server closed.");
+    serverInstance.close(async () => {
+      await closePool();
+      console.log("HTTP server and DB pool closed.");
       process.exit(0);
     });
+    setTimeout(async () => {
+      await closePool();
+      process.exit(0);
+    }, 5000).unref();
   } else {
+    await closePool();
     process.exit(0);
   }
-});
+}
 
-process.on("SIGINT", () => {
-  console.log("SIGINT signal received: closing HTTP server");
-  if (serverInstance) {
-    serverInstance.close(() => {
-      console.log("HTTP server closed.");
-      process.exit(0);
-    });
-  } else {
-    process.exit(0);
-  }
-});
+process.on("SIGTERM", () => closeAllResources("SIGTERM"));
+process.on("SIGINT", () => closeAllResources("SIGINT"));
 
 async function start() {
   try {
@@ -78,10 +78,16 @@ async function start() {
     };
     serverInstance = https.createServer(httpsOptions, app).listen(env.port, () => {
       console.log(`Bylot API running with TLS on https://localhost:${env.port}`);
+      if (env.nodeEnv !== "test") {
+        startCachePrewarmer();
+      }
     });
   } else {
     serverInstance = http.createServer(app).listen(env.port, () => {
       console.log(`Bylot API running on http://localhost:${env.port} (Environment: ${env.nodeEnv}, Trust Proxy Hops: ${env.trustProxyHops})`);
+      if (env.nodeEnv !== "test") {
+        startCachePrewarmer();
+      }
     });
   }
 }

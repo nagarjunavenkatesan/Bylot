@@ -54,3 +54,4 @@ Database migrations are located in `migrations/` and managed via `backend/script
   - `connectTimeout: 10000ms`
 - **Zero Raw Query Interpolation:** All queries use prepared statements.
 - **Transaction Safety:** Order placement and seller approval utilize ACID transactions (`connection.beginTransaction()`, `connection.commit()`, `connection.rollback()`).
+

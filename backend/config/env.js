@@ -29,16 +29,20 @@ const KNOWN_DEFAULT_EXACT = [
 ];
 
 const KNOWN_DEFAULT_PATTERNS = [
-  "change_me",
+  "replace_me",
   "replace_with",
+  "change_me",
   "your_secure_db_password",
-  "replace_with_a_long_random"
+  "replace_with_a_long_random",
+  "placeholder",
+  "example_secret"
 ];
 
 function isKnownDefault(val) {
   if (!val || typeof val !== "string") return true;
   const lower = val.trim().toLowerCase();
   if (lower.length < 8) return true;
+  if (/^dev([_-]|$)/i.test(lower)) return true; // rejects "dev", "dev_...", "dev-..."
   if (/^(.)\1+$/.test(lower)) return true; // all repeating characters
   if (/^(12345678|abcdefgh|qwertyuiop)/i.test(lower)) return true; // common keyboard sequence
   if (KNOWN_DEFAULT_EXACT.includes(lower)) return true;
@@ -68,7 +72,9 @@ if (isProduction) {
   const accessSec = process.env.JWT_ACCESS_SECRET || process.env.JWT_SECRET || "";
   const refreshSec = process.env.JWT_REFRESH_SECRET || "";
   const dbPass = process.env.DB_PASSWORD || "";
-  const reportEncKey = process.env.REPORT_ENCRYPTION_KEY || process.env.ENCRYPTION_KEY || "";
+  const encKey = process.env.ENCRYPTION_KEY || "";
+  const reportEncKey = process.env.REPORT_ENCRYPTION_KEY || encKey;
+  const mcpAuthKey = process.env.MCP_AUTH_KEY || "";
 
   if (accessSec.length < 32 || isKnownDefault(accessSec)) {
     throw new Error("[FATAL] JWT_SECRET must be at least 32 characters and not a known default");
@@ -82,8 +88,14 @@ if (isProduction) {
   if (isKnownDefault(dbPass)) {
     throw new Error("[FATAL] DB_PASSWORD is using an insecure or known default password");
   }
+  if (encKey && (encKey.length < 32 || isKnownDefault(encKey))) {
+    throw new Error("[FATAL] ENCRYPTION_KEY must be at least 32 characters and not a placeholder/dev default");
+  }
   if (!reportEncKey || reportEncKey.length < 32 || isKnownDefault(reportEncKey)) {
     throw new Error("[FATAL] REPORT_ENCRYPTION_KEY is required in production, must be at least 32 characters, and not a known default");
+  }
+  if (mcpAuthKey && (mcpAuthKey.length < 32 || isKnownDefault(mcpAuthKey))) {
+    throw new Error("[FATAL] MCP_AUTH_KEY must be at least 32 characters and not a placeholder/dev default");
   }
   if (!process.env.SKIP_SMTP_CHECK && (!process.env.SMTP_HOST || !process.env.SMTP_USER || !process.env.SMTP_PASS)) {
     throw new Error("[FATAL] SMTP configuration is required in production (SMTP_HOST, SMTP_USER, SMTP_PASS must be set). Set SKIP_SMTP_CHECK=true in .env if testing or hosting without mail service.");
@@ -109,11 +121,14 @@ if (isProduction) {
 module.exports = {
   nodeEnv: process.env.NODE_ENV || "development",
   port: Number(process.env.PORT || 5000),
-  trustProxyHops: Number(process.env.TRUST_PROXY_HOPS !== undefined ? process.env.TRUST_PROXY_HOPS : 2),
+  // Count proxies in front of Node: 0 = direct, 1 = single Nginx, 2 = Cloudflare + Nginx
+  trustProxyHops: Number(process.env.TRUST_PROXY_HOPS !== undefined ? process.env.TRUST_PROXY_HOPS : 1),
   cookieSameSite: (process.env.COOKIE_SAMESITE || "strict").toLowerCase(),
   cookieDomain: process.env.COOKIE_DOMAIN || undefined,
-  apiBaseUrl: process.env.API_BASE_URL || `http://localhost:${process.env.PORT || 5000}`,
-  frontendUrl: process.env.FRONTEND_URL || "http://localhost:5173",
+  apiBaseUrl: (process.env.API_BASE_URL || `http://localhost:${process.env.PORT || 5000}`).replace(/\/+$/, ""),
+  frontendUrl: (process.env.FRONTEND_URL || "http://localhost:5173").replace(/\/+$/, ""),
+  appUrl: (process.env.APP_URL || `http://localhost:${process.env.PORT || 5000}`).replace(/\/+$/, ""),
+  siteUrl: (process.env.SITE_URL || "https://bylot.in").replace(/\/+$/, ""),
   db: {
     host: process.env.DB_HOST,
     port: Number(process.env.DB_PORT || 3306),

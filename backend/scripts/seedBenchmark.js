@@ -2,7 +2,8 @@
  * Seeds a dedicated benchmark database (default: bylot_benchmark) with ~100k products.
  * Usage: BENCHMARK_DB=bylot_benchmark DB_PASSWORD=... node scripts/seedBenchmark.js
  */
-require("dotenv").config();
+const path = require("path");
+require("dotenv").config({ path: path.resolve(__dirname, "../.env") });
 const mysql = require("mysql2/promise");
 const bcrypt = require("bcrypt");
 
@@ -47,23 +48,35 @@ async function main() {
 
   const hash = await bcrypt.hash("BenchmarkSellerPass!2026", 10);
   const sellerIds = [];
+  const geoSellerIds = [];
+  const nonGeoSellerIds = [];
   for (let i = 0; i < TARGET_SELLERS; i++) {
     const [u] = await root.execute(
       `INSERT INTO users (name, email, password_hash, role, status, email_verified_at, token_version)
        VALUES (?, ?, ?, 'seller', 'active', NOW(), 1)`,
       [`Bench Seller ${i}`, `bench_seller_${i}@benchmark.local`, hash]
     );
-    const lat = 13.0 + (i % 50) * 0.01;
-    const lng = 80.2 + (i % 50) * 0.01;
+    const hasLocation = i % 20 === 0; // ~5% of sellers/products carry valid geo coordinates
+    const lat = hasLocation ? 13.05 + ((i / 20) % 5) * 0.01 : null;
+    const lng = hasLocation ? 80.24 + ((i / 20) % 5) * 0.01 : null;
     const [s] = await root.execute(
-      `INSERT INTO sellers (user_id, business_name, approval_status, status, city, latitude, longitude)
-       VALUES (?, ?, 'approved', 'active', 'Chennai', ?, ?)`,
-      [u.insertId, `Bench Shop ${i}`, lat, lng]
+      `INSERT INTO sellers (user_id, business_name, approval_status, status, state, city, latitude, longitude)
+       VALUES (?, ?, 'approved', 'active', ?, ?, ?, ?)`,
+      [
+        u.insertId,
+        `Bench Shop ${i}`,
+        hasLocation ? "Tamil Nadu" : null,
+        hasLocation ? "Chennai" : null,
+        lat,
+        lng
+      ]
     );
     sellerIds.push(s.insertId);
+    if (hasLocation) geoSellerIds.push(s.insertId);
+    else nonGeoSellerIds.push(s.insertId);
   }
 
-  console.log(`Created ${sellerIds.length} sellers. Seeding ${TARGET_PRODUCTS} products…`);
+  console.log(`Created ${sellerIds.length} sellers (${geoSellerIds.length} geo-located). Seeding ${TARGET_PRODUCTS} products…`);
 
   let inserted = 0;
   while (inserted < TARGET_PRODUCTS) {
@@ -72,13 +85,16 @@ async function main() {
     const params = [];
     for (let j = 0; j < chunk; j++) {
       const idx = inserted + j;
-      const sellerId = sellerIds[idx % sellerIds.length];
+      const isGeoProduct = idx % 20 === 0; // ~5% of products have valid location data
+      const sellerId = isGeoProduct
+        ? geoSellerIds[idx % geoSellerIds.length]
+        : nonGeoSellerIds[idx % nonGeoSellerIds.length];
       const mrp = 50 + (idx % 200);
       const price = Math.max(10, mrp - (idx % 40));
       const discount = Math.round(((mrp - price) / mrp) * 100);
       const productType =
         idx % 5 === 0 ? "near_expiry" : idx % 7 === 0 ? "discount" : "daily_essential";
-      values.push("(?, ?, 1, ?, ?, ?, ?, ?, ?, ?, 'active', DATE_ADD(CURDATE(), INTERVAL ? DAY), ?)");
+      values.push("(?, ?, 1, ?, ?, ?, ?, ?, ?, ?, 'active', DATE_ADD(CURDATE(), INTERVAL ? DAY), ?, ?, ?, ?)");
       params.push(
         `BENCH${idx}`,
         sellerId,
@@ -89,11 +105,15 @@ async function main() {
         discount,
         5 + (idx % 20),
         productType,
-        3 + (idx % 30)
+        3 + (idx % 30),
+        isGeoProduct ? "Tamil Nadu" : null,
+        isGeoProduct ? "Chennai" : null,
+        isGeoProduct ? "Chennai" : null,
+        isGeoProduct ? "Anna Nagar" : null
       );
     }
     await root.execute(
-      `INSERT INTO products (product_item_id, seller_id, category_id, name, slug, mrp, selling_price, discount_percent, stock_quantity, product_type, status, expiry_date)
+      `INSERT INTO products (product_item_id, seller_id, category_id, name, slug, mrp, selling_price, discount_percent, stock_quantity, product_type, status, expiry_date, state, district, city, locality)
        VALUES ${values.join(",")}`,
       params
     );

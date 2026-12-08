@@ -6,6 +6,10 @@ on:
   pull_request:
     branches: ["**"]
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
@@ -213,3 +217,103 @@ jobs:
       - name: Build Frontend Bundle
         working-directory: bylot
         run: npm run build
+
+  docker-and-proxy-check:
+    name: Docker Compose & Nginx Config Validation
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Validate Docker Compose & Multi-Stage Dockerfiles
+        env:
+          MYSQL_ROOT_PASSWORD: ci_root_password
+          DB_PASSWORD: ci_db_password
+          JWT_ACCESS_SECRET: ci_access_secret_at_least_32_characters_long
+          JWT_REFRESH_SECRET: ci_refresh_secret_at_least_32_characters_long
+        run: |
+          docker compose -f docker-compose.yml -f docker-compose.prod.yml config -q
+          test -f bylot/.dockerignore
+          test -f backend/.dockerignore
+
+      - name: Validate Nginx Reverse Proxy Config Directives
+        run: |
+          grep -q "upstream bylot_backend" bylot/nginx.conf
+          grep -q "client_max_body_size" bylot/nginx.conf
+          grep -q "upstream bylot_frontend_pool" deploy/nginx/bylot.in.conf
+          grep -q "Strict-Transport-Security" deploy/nginx/bylot.in.conf
+
+  e2e:
+    name: End-to-End Playwright Suite
+    runs-on: ubuntu-latest
+
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: ${{ secrets.CI_MYSQL_ROOT_PASSWORD }}
+          MYSQL_DATABASE: bylot_test
+        ports:
+          - 3306:3306
+        options: --health-cmd="mysqladmin ping" --health-interval=10s --health-timeout=5s --health-retries=5
+
+    env:
+      CI_MYSQL_PWD: ${{ secrets.CI_MYSQL_ROOT_PASSWORD }}
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Validate Required CI Secrets
+        run: |
+          if [ -z "${{ secrets.CI_MYSQL_ROOT_PASSWORD }}" ]; then
+            echo "::error::Required secret CI_MYSQL_ROOT_PASSWORD is missing in repository settings. Failing CI."
+            exit 1
+          fi
+
+      - name: Generate Ephemeral Test Secrets
+        run: |
+          echo "JWT_ACCESS_SECRET=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
+          echo "JWT_REFRESH_SECRET=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
+          echo "SESSION_SECRET=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
+          echo "REPORT_ENCRYPTION_KEY=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
+          echo "ENCRYPTION_KEY=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install Backend Dependencies
+        working-directory: backend
+        run: npm ci
+
+      - name: Install Frontend & Playwright Dependencies
+        working-directory: bylot
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+
+      - name: Initialize & Migrate Test Database
+        working-directory: backend
+        env:
+          DB_HOST: 127.0.0.1
+          DB_PORT: 3306
+          DB_USER: root
+          DB_PASSWORD: ${{ env.CI_MYSQL_PWD }}
+          DB_NAME: bylot_test
+        run: |
+          node init_db.js
+          node scripts/migrate.js --db bylot_test
+
+      - name: Run Playwright E2E Suite
+        working-directory: bylot
+        env:
+          DB_HOST: 127.0.0.1
+          DB_PORT: 3306
+          DB_USER: root
+          DB_PASSWORD: ${{ env.CI_MYSQL_PWD }}
+          DB_NAME: bylot_test
+          E2E_DB_NAME: bylot_test
+        run: npm run test:e2e

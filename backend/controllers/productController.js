@@ -3,12 +3,11 @@ const { success } = require("../utils/apiResponse");
 const AppError = require("../utils/AppError");
 const asyncHandler = require("../utils/asyncHandler");
 const { getPagination, buildMeta } = require("../utils/pagination");
+const { appCache, invalidateProductCaches } = require("../utils/cache");
 const {
   productListSelect,
   PUBLIC_PRODUCT_JOINS,
   PUBLIC_PRODUCT_CONDITION,
-  baseProductQuery,
-  baseProductCountQuery,
   findProductById
 } = require("../models/productModel");
 
@@ -19,55 +18,127 @@ function escapeLike(str) {
 
 function sortClause(sort) {
   const sorts = {
-    price_asc: "p.selling_price ASC",
-    price_desc: "p.selling_price DESC",
-    discount_desc: "p.discount_percent DESC",
-    expiry_asc: "p.expiry_date IS NULL, p.expiry_date ASC",
-    newest: "p.created_at DESC"
+    price_asc: "p.selling_price ASC, p.id DESC",
+    price_desc: "p.selling_price DESC, p.id DESC",
+    discount_desc: "p.discount_percent DESC, p.id DESC",
+    expiry_asc: "p.expiry_date IS NULL, p.expiry_date ASC, p.id DESC",
+    newest: "p.created_at DESC, p.id DESC"
   };
   return sorts[sort] || sorts.newest;
 }
 
-// In-memory cache for hot product endpoints (30s TTL per Phase 4)
-const hotCache = new Map();
-const CACHE_TTL_MS = 30 * 1000;
+const CACHE_FRESH_TTL_MS = 45 * 1000;
+const CACHE_STALE_WINDOW_MS = 90 * 1000;
+const SEARCH_CACHE_FRESH_TTL_MS = 30 * 1000;
+const SEARCH_CACHE_STALE_WINDOW_MS = 60 * 1000;
+const PUBLIC_PRODUCT_CACHE_HEADER = "public, max-age=30, stale-while-revalidate=60";
 
-function getCached(key) {
-  const item = hotCache.get(key);
-  if (!item) return null;
-  if (Date.now() - item.time > CACHE_TTL_MS) {
-    hotCache.delete(key);
-    return null;
+// Singleflight in-memory request coalescing map: cacheKey -> in-flight Promise
+const inFlightRequests = new Map();
+
+function coalesce(key, asyncFn) {
+  if (inFlightRequests.has(key)) {
+    return inFlightRequests.get(key);
   }
-  return item.data;
+  const promise = Promise.resolve()
+    .then(asyncFn)
+    .finally(() => {
+      inFlightRequests.delete(key);
+    });
+  inFlightRequests.set(key, promise);
+  return promise;
 }
 
-function setCached(key, data) {
-  if (hotCache.size >= 100) {
-    const firstKey = hotCache.keys().next().value;
-    hotCache.delete(firstKey);
+function buildListCacheKey(prefix, query = {}) {
+  const keys = [
+    "page",
+    "limit",
+    "cursor",
+    "afterId",
+    "categoryId",
+    "sellerId",
+    "minPrice",
+    "maxPrice",
+    "type",
+    "q",
+    "sort",
+    "days"
+  ];
+  const normalized = {};
+  for (const k of keys) {
+    if (query[k] !== undefined && query[k] !== "") {
+      normalized[k] = Array.isArray(query[k]) ? query[k][0] : query[k];
+    }
   }
-  hotCache.set(key, { time: Date.now(), data });
+  return `${prefix}_${JSON.stringify(normalized)}`;
 }
 
 function clearHotCache() {
-  hotCache.clear();
+  invalidateProductCaches();
+}
+
+/**
+ * Hydrates ordered product IDs via primary-key IN (...) join and restores exact Phase 1 order.
+ */
+async function hydrateProductsByIds(orderedIds) {
+  if (!Array.isArray(orderedIds) || orderedIds.length === 0) return [];
+  const detailSql = `
+    SELECT ${productListSelect}
+    ${PUBLIC_PRODUCT_JOINS}
+    WHERE p.id IN (?) AND ${PUBLIC_PRODUCT_CONDITION}
+  `;
+  const [hydratedRows] = await pool.query(detailSql, [orderedIds]);
+  const byId = new Map(hydratedRows.map((row) => [row.id, row]));
+  return orderedIds.map((id) => byId.get(id)).filter(Boolean);
+}
+
+/**
+ * Two-phase listing query:
+ * 1) Select only the page of product IDs from `products` using covering indexes (LIMIT limit+1).
+ * 2) Hydrate seller/category fields only for those IDs via WHERE p.id IN (...) and restore exact order.
+ * Never runs an exact COUNT(*) on the hot path; derives `hasMore` and uses 60s cached/approximate totals.
+ */
+async function fetchTwoPhaseRows(whereClause, params, orderBy, safeLimit, safeOffset) {
+  const targetCount = safeLimit + 1;
+  const collected = [];
+  let dbOffset = safeOffset;
+  const batchSize = targetCount;
+
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    const remainingNeeded = targetCount - collected.length;
+    const queryLimit = Math.max(remainingNeeded, attempt === 0 ? batchSize : remainingNeeded + 5);
+    const idSql = `SELECT p.id FROM products p WHERE ${whereClause} ORDER BY ${orderBy} LIMIT ? OFFSET ?`;
+    const [idRows] = await pool.query(idSql, [...params, queryLimit, dbOffset]);
+    if (!idRows || idRows.length === 0) break;
+
+    const candidateIds = idRows.map((r) => r.id);
+    const hydratedBatch = await hydrateProductsByIds(candidateIds);
+    for (const row of hydratedBatch) {
+      collected.push(row);
+      if (collected.length >= targetCount) break;
+    }
+
+    if (collected.length >= targetCount || idRows.length < queryLimit) {
+      break;
+    }
+    dbOffset += idRows.length;
+  }
+
+  return collected;
 }
 
 async function listProducts(req, customWhere = [], customParams = []) {
-  // Helper to safely get string or scalar query param (prevent array injection)
   const getParam = (val) => (Array.isArray(val) ? val[0] : val);
 
   const { page, limit } = getPagination(req.query);
   const safeLimit = Math.min(Math.max(1, Number(limit) || 20), 50);
-  // Cap max page to prevent deep offset table scan DoS (Phase 4)
   const safePage = Math.min(Math.max(1, Number(page) || 1), 100);
   const safeOffset = (safePage - 1) * safeLimit;
 
-  const where = ["1=1", ...customWhere];
+  const where = ["p.status = 'active'", ...customWhere];
   const params = [...customParams];
 
-  // Keyset (cursor) pagination for O(1) unlimited deep paging
+  // Keyset (cursor) pagination for O(1) deep paging
   const cursor = getParam(req.query.cursor) || getParam(req.query.afterId);
   if (cursor && Number.isInteger(Number(cursor)) && Number(cursor) > 0) {
     where.push("p.id < ?");
@@ -121,42 +192,99 @@ async function listProducts(req, customWhere = [], customParams = []) {
   }
 
   const whereClause = where.join(" AND ");
+  const orderBy = sortClause(getParam(req.query.sort));
 
-  // Count and row query use EXACTLY the same joins and condition
-  const countSql = baseProductCountQuery(whereClause);
-  const rowSql = `${baseProductQuery(whereClause)} ORDER BY ${sortClause(getParam(req.query.sort))} LIMIT ? OFFSET ?`;
-
-  let countRows, rows;
+  let rawRows;
   try {
-    [countRows] = await pool.query(countSql, params);
-    [rows] = await pool.query(rowSql, [...params, safeLimit, safeOffset]);
+    rawRows = await fetchTwoPhaseRows(whereClause, params, orderBy, safeLimit, safeOffset);
   } catch (err) {
     if (err.code === "ER_PARSE_ERROR" || (err.message && err.message.includes("syntax error"))) {
-      const fallbackWhere = ["1=1", ...customWhere, "(p.name LIKE ? OR p.brand LIKE ?)"];
+      const fallbackWhere = ["p.status = 'active'", ...customWhere, "(p.name LIKE ? OR p.brand LIKE ?)"];
       const fallbackWhereClause = fallbackWhere.join(" AND ");
       const escaped = `${escapeLike(rawQ ? String(rawQ).trim() : "")}%`;
-      const [fCount] = await pool.query(baseProductCountQuery(fallbackWhereClause), [...customParams, escaped, escaped]);
-      const [fRows] = await pool.query(`${baseProductQuery(fallbackWhereClause)} ORDER BY p.id DESC LIMIT ? OFFSET ?`, [...customParams, escaped, escaped, safeLimit, safeOffset]);
-      return { rows: fRows, meta: buildMeta(fCount[0]?.total || 0, safePage, safeLimit) };
+      const fRows = await fetchTwoPhaseRows(
+        fallbackWhereClause,
+        [...customParams, escaped, escaped],
+        "p.id DESC",
+        safeLimit,
+        safeOffset
+      );
+      const fHasMore = fRows.length > safeLimit;
+      const fTrimmed = fHasMore ? fRows.slice(0, safeLimit) : fRows;
+      const fTotal = fHasMore ? safeOffset + fTrimmed.length + 1 : safeOffset + fTrimmed.length;
+      return {
+        rows: fTrimmed,
+        meta: buildMeta(fTotal, safePage, safeLimit, { hasMore: fHasMore, approximate: fHasMore })
+      };
     }
     throw err;
   }
 
-  const total = countRows[0]?.total || 0;
-  return { rows, meta: buildMeta(total, safePage, safeLimit) };
+  const hasMore = rawRows.length > safeLimit;
+  const rows = hasMore ? rawRows.slice(0, safeLimit) : rawRows;
+  const countCacheKey = `cnt_${whereClause}_${JSON.stringify(params)}`;
+  const cachedTotal = appCache.get("product_counts", countCacheKey);
+
+  let total;
+  let approximate = false;
+  if (!hasMore) {
+    total = safeOffset + rows.length;
+    appCache.set("product_counts", countCacheKey, total, 60 * 1000);
+  } else if (cachedTotal !== null && cachedTotal >= safeOffset + rows.length) {
+    total = cachedTotal;
+  } else {
+    total = safeOffset + rows.length + 1;
+    approximate = true;
+  }
+
+  return {
+    rows,
+    meta: buildMeta(total, safePage, safeLimit, { hasMore, approximate })
+  };
+}
+
+async function executeCachedListWithSWR(cacheKey, freshMs, staleMs, loaderFn, res) {
+  res.set("Cache-Control", PUBLIC_PRODUCT_CACHE_HEADER);
+  const swr = appCache.getSWR("products", cacheKey);
+
+  if (swr.status === "HIT") {
+    res.set("X-Cache", "HIT");
+    return swr.value;
+  }
+
+  if (swr.status === "STALE") {
+    res.set("X-Cache", "STALE");
+    // Coalesced background refresh; errors ignored so stale response stays fast
+    if (!inFlightRequests.has(cacheKey)) {
+      coalesce(cacheKey, async () => {
+        const fresh = await loaderFn();
+        appCache.setSWR("products", cacheKey, fresh, freshMs, staleMs);
+        return fresh;
+      }).catch(() => {});
+    }
+    return swr.value;
+  }
+
+  res.set("X-Cache", "MISS");
+  return coalesce(cacheKey, async () => {
+    // Re-check cache in case a concurrent waiter just populated it
+    const doubleCheck = appCache.getSWR("products", cacheKey);
+    if (doubleCheck.status === "HIT") return doubleCheck.value;
+    const result = await loaderFn();
+    appCache.setSWR("products", cacheKey, result, freshMs, staleMs);
+    return result;
+  });
 }
 
 const getAllProducts = asyncHandler(async (req, res) => {
-  const cacheKey = `all_${JSON.stringify(req.query)}`;
-  const cached = getCached(cacheKey);
-  if (cached) {
-    res.set("X-Cache", "HIT");
-    return success(res, "Products fetched successfully", cached.rows, 200, cached.meta);
-  }
-
-  const result = await listProducts(req);
-  setCached(cacheKey, result);
-  res.set("X-Cache", "MISS");
+  const cacheKey = buildListCacheKey("all", req.query);
+  const result = await executeCachedListWithSWR(
+    cacheKey,
+    CACHE_FRESH_TTL_MS,
+    CACHE_STALE_WINDOW_MS,
+    () => listProducts(req),
+    res
+  );
   return success(res, "Products fetched successfully", result.rows, 200, result.meta);
 });
 
@@ -166,51 +294,74 @@ const getProductById = asyncHandler(async (req, res) => {
     throw new AppError("Invalid product ID", 400);
   }
 
-  const product = await findProductById(id, false);
+  const cacheKey = `id_${id}`;
+  const cached = appCache.get("product_detail", cacheKey);
+  res.set("Cache-Control", PUBLIC_PRODUCT_CACHE_HEADER);
+  if (cached) {
+    res.set("X-Cache", "HIT");
+    return success(res, "Product fetched successfully", cached);
+  }
+
+  const product = await coalesce(`detail_${cacheKey}`, () => findProductById(id, false));
   if (!product) {
     throw new AppError("Product not found", 404);
   }
+  appCache.set("product_detail", cacheKey, product, CACHE_FRESH_TTL_MS);
+  res.set("X-Cache", "MISS");
   return success(res, "Product fetched successfully", product);
 });
 
 const searchProducts = asyncHandler(async (req, res) => {
-  const { rows, meta } = await listProducts(req);
-  return success(res, "Search results fetched successfully", rows, 200, meta);
+  const cacheKey = buildListCacheKey("search", req.query);
+  const result = await executeCachedListWithSWR(
+    cacheKey,
+    SEARCH_CACHE_FRESH_TTL_MS,
+    SEARCH_CACHE_STALE_WINDOW_MS,
+    () => listProducts(req),
+    res
+  );
+  return success(res, "Search results fetched successfully", result.rows, 200, result.meta);
 });
 
 const filterProducts = asyncHandler(async (req, res) => {
-  const { rows, meta } = await listProducts(req);
-  return success(res, "Filtered products fetched successfully", rows, 200, meta);
+  const cacheKey = buildListCacheKey("filter", req.query);
+  const result = await executeCachedListWithSWR(
+    cacheKey,
+    SEARCH_CACHE_FRESH_TTL_MS,
+    SEARCH_CACHE_STALE_WINDOW_MS,
+    () => listProducts(req),
+    res
+  );
+  return success(res, "Filtered products fetched successfully", result.rows, 200, result.meta);
 });
 
 const discountProducts = asyncHandler(async (req, res) => {
-  const cacheKey = `discounts_${JSON.stringify(req.query)}`;
-  const cached = getCached(cacheKey);
-  if (cached) {
-    res.set("X-Cache", "HIT");
-    return success(res, "Discount products fetched successfully", cached.rows, 200, cached.meta);
-  }
-
-  const result = await listProducts(req, ["p.discount_percent > 0"]);
-  setCached(cacheKey, result);
+  const cacheKey = buildListCacheKey("discounts", req.query);
+  const result = await executeCachedListWithSWR(
+    cacheKey,
+    CACHE_FRESH_TTL_MS,
+    CACHE_STALE_WINDOW_MS,
+    () => listProducts(req, ["p.discount_percent > 0"]),
+    res
+  );
   return success(res, "Discount products fetched successfully", result.rows, 200, result.meta);
 });
 
 const nearExpiryProducts = asyncHandler(async (req, res) => {
   const days = Math.min(Math.max(Number(req.query.days || 30), 1), 180);
-  const cacheKey = `near_expiry_${days}_${JSON.stringify(req.query)}`;
-  const cached = getCached(cacheKey);
-  if (cached) {
-    res.set("X-Cache", "HIT");
-    return success(res, "Near expiry products fetched successfully", cached.rows, 200, cached.meta);
-  }
-
-  const result = await listProducts(
-    req,
-    ["p.expiry_date BETWEEN CURDATE() AND DATE_ADD(CURDATE(), INTERVAL ? DAY)"],
-    [days]
+  const cacheKey = buildListCacheKey(`near_expiry_${days}`, req.query);
+  const result = await executeCachedListWithSWR(
+    cacheKey,
+    CACHE_FRESH_TTL_MS,
+    CACHE_STALE_WINDOW_MS,
+    () =>
+      listProducts(
+        req,
+        ["p.expiry_date BETWEEN CURDATE() AND DATE_ADD(CURDATE(), INTERVAL ? DAY)"],
+        [days]
+      ),
+    res
   );
-  setCached(cacheKey, result);
   return success(res, "Near expiry products fetched successfully", result.rows, 200, result.meta);
 });
 
@@ -225,77 +376,80 @@ const nearbyProducts = asyncHandler(async (req, res) => {
     throw new AppError("Invalid longitude (must be between -180 and 180)", 400);
   }
 
-  const radiusKm = Math.min(Math.max(Number(req.query.radiusKm || 10), 0.1), 200);
+  const radiusInput = req.query.radiusKm !== undefined ? req.query.radiusKm : req.query.radius;
+  const radiusKm = Math.min(Math.max(Number(radiusInput || 10), 0.1), 200);
   const { page, limit } = getPagination(req.query);
   const safeLimit = Math.min(Math.max(1, Number(limit) || 20), 50);
   const safePage = Math.max(1, Number(page) || 1);
   const safeOffset = (safePage - 1) * safeLimit;
 
-  // Clamped bounding box
-  const latDelta = radiusKm / 111.0;
-  const minLat = Math.max(-90, lat - latDelta);
-  const maxLat = Math.min(90, lat + latDelta);
-
-  const cosLat = Math.cos((lat * Math.PI) / 180);
-  const lonDelta = radiusKm / (111.0 * Math.max(Math.abs(cosLat), 0.01));
-
-  let lngCondition = "s.longitude BETWEEN ? AND ?";
-  let lngParams = [lng - lonDelta, lng + lonDelta];
-
-  // Handle antimeridian wrap-around (-180 to 180)
-  if (lng - lonDelta < -180) {
-    lngCondition = "(s.longitude >= ? OR s.longitude <= ?)";
-    lngParams = [lng - lonDelta + 360, lng + lonDelta];
-  } else if (lng + lonDelta > 180) {
-    lngCondition = "(s.longitude >= ? OR s.longitude <= ?)";
-    lngParams = [lng - lonDelta, lng + lonDelta - 360];
+  const nearbyCacheKey = `nearby_${lat.toFixed(3)}_${lng.toFixed(3)}_${radiusKm}_${safePage}_${safeLimit}`;
+  const cachedNearby = appCache.get("nearby", nearbyCacheKey);
+  res.set("Cache-Control", PUBLIC_PRODUCT_CACHE_HEADER);
+  if (cachedNearby) {
+    res.set("X-Cache", "HIT");
+    return success(res, "Nearby products fetched successfully", cachedNearby.rows, 200, cachedNearby.meta);
   }
 
-  const distanceSql = `(6371 * ACOS(LEAST(1, GREATEST(-1,
-    COS(RADIANS(?)) * COS(RADIANS(s.latitude)) * COS(RADIANS(s.longitude) - RADIANS(?)) +
-    SIN(RADIANS(?)) * SIN(RADIANS(s.latitude))
-  ))))`;
+  const result = await coalesce(`geo_${nearbyCacheKey}`, async () => {
+    const latDelta = radiusKm / 111.0;
+    const minLat = Math.max(-90, lat - latDelta);
+    const maxLat = Math.min(90, lat + latDelta);
 
-  const whereClause = `
-    ${PUBLIC_PRODUCT_CONDITION}
-    AND s.latitude BETWEEN ? AND ?
-    AND ${lngCondition}
-  `;
+    const cosLat = Math.cos((lat * Math.PI) / 180);
+    const lonDelta = radiusKm / (111.0 * Math.max(Math.abs(cosLat), 0.01));
 
-  const baseParams = [minLat, maxLat, ...lngParams];
-  const distanceParams = [lat, lng, lat];
+    let lngCondition = "s.longitude BETWEEN ? AND ?";
+    let lngParams = [lng - lonDelta, lng + lonDelta];
 
-  // Count query
-  const countSql = `
-    SELECT COUNT(*) AS total
-    FROM (
-      SELECT p.id, ${distanceSql} AS distance_km
+    if (lng - lonDelta < -180) {
+      lngCondition = "(s.longitude >= ? OR s.longitude <= ?)";
+      lngParams = [lng - lonDelta + 360, lng + lonDelta];
+    } else if (lng + lonDelta > 180) {
+      lngCondition = "(s.longitude >= ? OR s.longitude <= ?)";
+      lngParams = [lng - lonDelta, lng + lonDelta - 360];
+    }
+
+    const distanceSql = `(6371 * ACOS(LEAST(1, GREATEST(-1,
+      COS(RADIANS(?)) * COS(RADIANS(s.latitude)) * COS(RADIANS(s.longitude) - RADIANS(?)) +
+      SIN(RADIANS(?)) * SIN(RADIANS(s.latitude))
+    ))))`;
+
+    const whereClause = `
+      ${PUBLIC_PRODUCT_CONDITION}
+      AND s.latitude BETWEEN ? AND ?
+      AND ${lngCondition}
+    `;
+
+    const baseParams = [minLat, maxLat, ...lngParams];
+    const distanceParams = [lat, lng, lat];
+
+    const rowSql = `
+      SELECT ${productListSelect}, ${distanceSql} AS distance_km
       ${PUBLIC_PRODUCT_JOINS}
       WHERE ${whereClause}
       HAVING distance_km <= ?
-    ) nearby
-  `;
-  const [countRows] = await pool.query(countSql, [...distanceParams, ...baseParams, radiusKm]);
-  const total = countRows[0]?.total || 0;
+      ORDER BY distance_km ASC
+      LIMIT ? OFFSET ?
+    `;
+    const [rawRows] = await pool.query(rowSql, [
+      ...distanceParams,
+      ...baseParams,
+      radiusKm,
+      safeLimit + 1,
+      safeOffset
+    ]);
 
-  // Data query
-  const rowSql = `
-    SELECT ${productListSelect}, ${distanceSql} AS distance_km
-    ${PUBLIC_PRODUCT_JOINS}
-    WHERE ${whereClause}
-    HAVING distance_km <= ?
-    ORDER BY distance_km ASC
-    LIMIT ? OFFSET ?
-  `;
-  const [rows] = await pool.query(rowSql, [
-    ...distanceParams,
-    ...baseParams,
-    radiusKm,
-    safeLimit,
-    safeOffset
-  ]);
+    const hasMore = rawRows.length > safeLimit;
+    const rows = hasMore ? rawRows.slice(0, safeLimit) : rawRows;
+    const total = hasMore ? safeOffset + rows.length + 1 : safeOffset + rows.length;
+    const meta = buildMeta(total, safePage, safeLimit, { hasMore, approximate: hasMore });
+    return { rows, meta };
+  });
 
-  return success(res, "Nearby products fetched successfully", rows, 200, buildMeta(total, safePage, safeLimit));
+  appCache.set("nearby", nearbyCacheKey, result, CACHE_FRESH_TTL_MS);
+  res.set("X-Cache", "MISS");
+  return success(res, "Nearby products fetched successfully", result.rows, 200, result.meta);
 });
 
 const reportProduct = asyncHandler(async (req, res) => {
@@ -327,6 +481,91 @@ const deleteProduct = asyncHandler(async (req, res, next) => {
   return sellerController.deleteProduct(req, res, next);
 });
 
+let prewarmTimer = null;
+let prewarmActive = false;
+
+async function warmProductQuery(cacheKey, loaderFn, freshMs = CACHE_FRESH_TTL_MS, staleMs = CACHE_STALE_WINDOW_MS) {
+  return coalesce(cacheKey, async () => {
+    const result = await loaderFn();
+    appCache.setSWR("products", cacheKey, result, freshMs, staleMs);
+    return result;
+  });
+}
+
+async function runPrewarmCycle() {
+  if (!prewarmActive) return;
+  const targets = [
+    {
+      cacheKey: buildListCacheKey("all", {}),
+      loader: () => listProducts({ query: {} })
+    },
+    {
+      cacheKey: buildListCacheKey("all", { page: "1", limit: "20" }),
+      loader: () => listProducts({ query: { page: "1", limit: "20" } })
+    },
+    {
+      cacheKey: buildListCacheKey("all", { page: "2", limit: "20" }),
+      loader: () => listProducts({ query: { page: "2", limit: "20" } })
+    },
+    {
+      cacheKey: buildListCacheKey("all", { page: "3", limit: "20" }),
+      loader: () => listProducts({ query: { page: "3", limit: "20" } })
+    },
+    {
+      cacheKey: buildListCacheKey("discounts", {}),
+      loader: () => listProducts({ query: {} }, ["p.discount_percent > 0"])
+    },
+    {
+      cacheKey: buildListCacheKey("near_expiry_30", {}),
+      loader: () =>
+        listProducts(
+          { query: {} },
+          ["p.expiry_date BETWEEN CURDATE() AND DATE_ADD(CURDATE(), INTERVAL ? DAY)"],
+          [30]
+        )
+    }
+  ];
+
+  for (const t of targets) {
+    if (!prewarmActive) break;
+    try {
+      await warmProductQuery(t.cacheKey, t.loader);
+    } catch (err) {
+      if (process.env.NODE_ENV !== "test") {
+        console.warn("[CACHE PREWARM] Skipped due to DB error:", err.message);
+      }
+      break;
+    }
+  }
+}
+
+function scheduleNextPrewarm(delayMs) {
+  if (!prewarmActive) return;
+  prewarmTimer = setTimeout(async () => {
+    await runPrewarmCycle();
+    const jitter = Math.floor(Math.random() * 5000);
+    scheduleNextPrewarm(60 * 1000 + jitter);
+  }, delayMs);
+  if (typeof prewarmTimer.unref === "function") {
+    prewarmTimer.unref();
+  }
+}
+
+function startCachePrewarmer() {
+  if (prewarmActive) return;
+  prewarmActive = true;
+  const startupJitter = 200 + Math.floor(Math.random() * 500);
+  scheduleNextPrewarm(startupJitter);
+}
+
+function stopCachePrewarmer() {
+  prewarmActive = false;
+  if (prewarmTimer) {
+    clearTimeout(prewarmTimer);
+    prewarmTimer = null;
+  }
+}
+
 module.exports = {
   getAllProducts,
   getProductById,
@@ -337,5 +576,7 @@ module.exports = {
   nearbyProducts,
   reportProduct,
   deleteProduct,
-  clearHotCache
+  clearHotCache,
+  startCachePrewarmer,
+  stopCachePrewarmer
 };

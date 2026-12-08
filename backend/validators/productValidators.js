@@ -21,6 +21,7 @@ const nearby = [
   query("latitude").isFloat({ min: -90, max: 90 }),
   query("longitude").isFloat({ min: -180, max: 180 }),
   query("radiusKm").optional().isFloat({ min: 0.1, max: 200 }),
+  query("radius").optional().isFloat({ min: 0.1, max: 200 }),
   query("page").optional().isInt({ min: 1 }),
   query("limit").optional().isInt({ min: 1, max: 50 })
 ];

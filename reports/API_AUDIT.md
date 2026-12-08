@@ -58,8 +58,8 @@
 
 ---
 
-## 2. API CONTRACT CONSISTENCY & ANDROID COMPATIBILITY
+## 2. PAGINATION METADATA & API CONTRACT CONSISTENCY
 
-- **Shared Backend:** Both the React web application and the Android Kotlin Retrofit application communicate with the same Express endpoints.
-- **Header Bypass:** Mobile clients pass `X-Client-Platform: android`, safely bypassing browser-only ambient cookie CSRF checks.
-- **DTO Synchronization:** Product model fields (`id`, `title`, `mrp`, `selling_price`, `expiry_date`, `image_url`) match Android `ProductDto.kt` properties exactly.
+- **Product List Pagination Envelope:** Public product list endpoints (`GET /api/products`, `/search`, `/filter`, `/discounts`, `/near-expiry`, `/nearby`) preserve the backward-compatible `meta` envelope (`total`, `page`, `limit`, `totalPages`, `hasMore`, `approximate`). To eliminate 380ms+ full `COUNT(*)` scans at 100k+ scale, `listProducts` fetches `limit + 1` rows to derive `hasMore`. When `!hasMore` or cached in the 60s count cache, `meta.total` is exact; when `hasMore` is `true` on an uncached query, `meta.total` is an approximate lower bound (`offset + rows.length + 1`, `meta.approximate = true`).
+- **Header Bypass:** Mobile/API clients pass `X-Client-Platform: android` (or `ios`), safely bypassing browser-only ambient cookie CSRF checks.
+

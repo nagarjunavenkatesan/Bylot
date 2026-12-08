@@ -51,3 +51,4 @@ The production build (`npm run build`) uses Rollup manual chunking to divide dep
 - **Connection Pool:** MySQL pool capped at 15 concurrent connections (`connectionLimit: 15`).
 - **Database Indexing:** B-Tree indices applied across `expiry_date`, `category_id`, `status`, `seller_id`, and `buyer_id`.
 - **In-Memory Rate Limiting:** Sliding-window rate limiters use low-overhead in-memory Maps with automatic periodic garbage collection timers.
+

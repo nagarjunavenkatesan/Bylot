@@ -60,8 +60,11 @@
     "nodemon": "^3.1.9",
     "supertest": "^7.3.1"
   },
+  "_overridesNote": "qs pinned for security patch; glob>=14.0.7 and minimatch>=11.0.10 pinned to patch glob/minimatch CVEs in archiver-utils without breaking CJS Jest runtime.",
   "overrides": {
-    "qs": "^6.16.0"
+    "qs": "^6.16.0",
+    "glob": "^14.0.7",
+    "minimatch": "^11.0.10"
   },
   "jest": {
     "testEnvironment": "node",

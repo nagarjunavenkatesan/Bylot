@@ -8,6 +8,7 @@ const { findUserByEmail, findUserById } = require("../models/userModel");
 const { findProductById } = require("../models/productModel");
 const { issueTokens } = require("./authController");
 const { clearHotCache } = require("./productController");
+const { appCache, invalidateAdminCaches } = require("../utils/cache");
 const { deleteUploadedFile } = require("../middleware/uploadMiddleware");
 const auditLogger = require("../security/auditLogger");
 const twoFactorService = require("../services/twoFactorService");
@@ -111,6 +112,7 @@ const approveSeller = asyncHandler(async (req, res) => {
     [req.body.approvalStatus, sellerStatus, req.user.id, req.body.approvalStatus, req.params.id]
   );
   if (!result.affectedRows) throw new AppError("Seller not found", 404);
+  clearHotCache();
   return success(res, "Seller approval updated successfully", null);
 });
 
@@ -141,10 +143,17 @@ const blockUser = asyncHandler(async (req, res) => {
 
   const newStatus = req.body.status || "blocked";
   await pool.execute("UPDATE users SET status = ? WHERE id = ?", [newStatus, targetUserId]);
+  clearHotCache();
   return success(res, "User status updated successfully", null);
 });
 
 const dashboardAnalytics = asyncHandler(async (req, res) => {
+  const cached = appCache.get("admin_analytics", "dashboard");
+  if (cached) {
+    res.set("X-Cache", "HIT");
+    return success(res, "Dashboard analytics fetched successfully", cached);
+  }
+
   const [[usersRows], [sellersRows], [productsRows], [ordersRows], [expiredRows]] = await Promise.all([
     pool.execute("SELECT COUNT(*) AS total FROM users WHERE role = 'customer'"),
     pool.execute("SELECT COUNT(*) AS total FROM sellers"),
@@ -153,13 +162,17 @@ const dashboardAnalytics = asyncHandler(async (req, res) => {
     pool.execute("SELECT COUNT(*) AS total FROM products WHERE status != 'deleted' AND expiry_date IS NOT NULL AND expiry_date < CURDATE()")
   ]);
 
-  return success(res, "Dashboard analytics fetched successfully", {
+  const analyticsPayload = {
     totalUsers: usersRows[0]?.total || 0,
     totalSellers: sellersRows[0]?.total || 0,
     totalProducts: productsRows[0]?.total || 0,
     totalOrders: ordersRows[0]?.total || 0,
     totalExpired: expiredRows[0]?.total || 0
-  });
+  };
+  appCache.set("admin_analytics", "dashboard", analyticsPayload, 15 * 1000);
+  res.set("X-Cache", "MISS");
+
+  return success(res, "Dashboard analytics fetched successfully", analyticsPayload);
 });
 
 const manageProducts = asyncHandler(async (req, res) => {
@@ -200,6 +213,8 @@ const manageProducts = asyncHandler(async (req, res) => {
 const updateProductStatus = asyncHandler(async (req, res) => {
   const [result] = await pool.execute("UPDATE products SET status = ? WHERE id = ?", [req.body.status, req.params.id]);
   if (!result.affectedRows) throw new AppError("Product not found", 404);
+  clearHotCache();
+  invalidateAdminCaches();
   return success(res, "Product status updated successfully", null);
 });
 
