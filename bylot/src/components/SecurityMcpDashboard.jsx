@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { FaShieldAlt, FaServer, FaLock, FaCheckCircle, FaExclamationTriangle, FaTerminal, FaSync, FaBan } from 'react-icons/fa';
-import { API_BASE_URL, getAccessToken } from '../api/backendApi';
+import { apiRequest } from '../api/backendApi';
 import AdminTwoFactorSettings from './AdminTwoFactorSettings';
 
 const SecurityMcpDashboard = () => {
@@ -14,14 +14,7 @@ const SecurityMcpDashboard = () => {
     const fetchSecurityStatus = async () => {
         setLoading(true);
         try {
-            const token = getAccessToken();
-            const res = await fetch(`${API_BASE_URL}/api/security/status`, {
-                headers: {
-                    'Content-Type': 'application/json',
-                    ...(token ? { 'Authorization': `Bearer ${token}` } : {})
-                }
-            });
-            const data = await res.json();
+            const data = await apiRequest('/api/security/status');
             if (data.success) {
                 setSecurityData(data.data);
             }
@@ -34,8 +27,7 @@ const SecurityMcpDashboard = () => {
 
     const fetchMcpManifest = async () => {
         try {
-            const res = await fetch(`${API_BASE_URL}/mcp/manifest`);
-            const data = await res.json();
+            const data = await apiRequest('/mcp/manifest');
             if (data.success) {
                 setManifestName(data.data?.name || 'bylot-mcp-server');
             }
@@ -48,16 +40,10 @@ const SecurityMcpDashboard = () => {
         setMcpLoading(true);
         setActiveMcpTool(toolName);
         try {
-            const token = getAccessToken();
-            const res = await fetch(`${API_BASE_URL}/mcp/tools/${toolName}`, {
+            const data = await apiRequest(`/mcp/tools/${encodeURIComponent(toolName)}`, {
                 method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    ...(token ? { 'Authorization': `Bearer ${token}` } : {})
-                },
                 body: JSON.stringify({})
             });
-            const data = await res.json();
             setMcpResult(data);
         } catch (err) {
             setMcpResult({ error: err.message });

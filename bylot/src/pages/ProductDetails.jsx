@@ -16,27 +16,38 @@ const ProductDetails = () => {
     const { user: currentUser } = useAuth();
     const [product, setProduct] = React.useState(null);
     const [loading, setLoading] = React.useState(true);
-    const [error, setError] = React.useState(null);
+    const [errorInfo, setErrorInfo] = React.useState(null);
+    const [retryTick, setRetryTick] = React.useState(0);
 
     React.useEffect(() => {
         let isMounted = true;
         setLoading(true);
-        setError(null);
+        setErrorInfo(null);
         fetchProductById(id)
             .then(data => {
                 if (isMounted) {
-                    if (!data) setError('Product not found');
+                    if (!data) setErrorInfo({ message: 'Product not found', retryable: false });
                     else setProduct(data);
                 }
             })
             .catch(err => {
-                if (isMounted) setError(err.message || 'Product not found');
+                if (isMounted) {
+                    const retryable = Boolean(
+                        err?.code === 'ETIMEDOUT' ||
+                        err?.code === 'ENETUNREACH' ||
+                        (typeof err?.status === 'number' && err.status >= 500)
+                    );
+                    setErrorInfo({
+                        message: err.message || 'Product not found',
+                        retryable,
+                    });
+                }
             })
             .finally(() => {
                 if (isMounted) setLoading(false);
             });
         return () => { isMounted = false; };
-    }, [id]);
+    }, [id, retryTick]);
 
     const seoProps = product ? productSEO(product) : pageSEO({ title: 'Product Details', path: `/product/${id}` });
 
@@ -60,7 +71,27 @@ const ProductDetails = () => {
         );
     }
 
-    if (error || !product) {
+    if (errorInfo?.retryable) {
+        return (
+            <PageTransition>
+                <SEOHead title="Connection Issue | Bylot" noindex />
+                <div className="container" style={{ padding: '3rem 1rem', minHeight: '60vh' }}>
+                    <div className="fetch-error-banner" role="alert">
+                        <span className="fetch-error-icon" aria-hidden="true">⚠️</span>
+                        <div className="fetch-error-body">
+                            <strong>Unable to load product details</strong>
+                            <p>{errorInfo.message}</p>
+                        </div>
+                        <button className="btn btn-primary" type="button" onClick={() => setRetryTick((t) => t + 1)}>
+                            Try again
+                        </button>
+                    </div>
+                </div>
+            </PageTransition>
+        );
+    }
+
+    if (errorInfo || !product) {
         return <NotFound />;
     }
 

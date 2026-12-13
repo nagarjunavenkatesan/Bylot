@@ -8,7 +8,7 @@ import SecurityMcpDashboard from '../components/SecurityMcpDashboard';
 import ProductCard from '../components/ProductCard';
 import TwoFactorAuthFlow from '../components/TwoFactorAuthFlow';
 import AdminReportsTab from '../components/AdminReportsTab';
-import { API_BASE_URL, getAccessToken, normalizeProduct, setAccessToken } from '../api/backendApi';
+import { apiRequest, normalizeProduct, resolveImageUrl, setAccessToken } from '../api/backendApi';
 import { formatCardExpiry } from '../utils/expiry';
 import { useAuth } from '../context/AuthContext';
 import '../styles/AdminPanel.css';
@@ -38,22 +38,13 @@ const userStatuses    = ['active', 'blocked'];
 function unwrapList(r) { return Array.isArray(r?.data) ? r.data : []; }
 
 async function adminRequest(path, options = {}) {
-    const token = getAccessToken();
-    const response = await fetch(`${API_BASE_URL}${path}`, {
+    return apiRequest(path, {
         ...options,
-        credentials: 'include',
         headers: {
-            'Content-Type': 'application/json',
             'X-Bylot-Handshake': localStorage.getItem('bylot-handshake') || '',
-            ...(token ? { Authorization: `Bearer ${token}` } : {}),
             ...options.headers,
         },
     });
-    const payload = await response.json().catch(() => ({}));
-    if (!response.ok) {
-        throw new Error(payload.message || `Something went wrong (${response.status})`);
-    }
-    return payload;
 }
 
 // ─── Main Component ────────────────────────────────────────────────────────
@@ -546,7 +537,7 @@ function FraudReportsTab({ reports, allReports, query, setQuery, runAction, admi
                                 <div className="report-card-product">
                                     {rpt.product_image && (
                                         <img
-                                            src={rpt.product_image.startsWith('http') ? rpt.product_image : `${API_BASE_URL}/${String(rpt.product_image).replace(/^\/+/, '')}`}
+                                            src={resolveImageUrl(rpt.product_image)}
                                             alt={rpt.product_name}
                                             className="report-product-thumb"
                                             onError={e => { e.target.style.display = 'none'; }}
@@ -999,9 +990,7 @@ function ExpiredProductsTab({ adminRequest, authoritativeExpiredCount, setAuthor
                             {products.map(item => {
                                 const isSelected = selectedIds.has(item.id);
                                 const expInfo = formatCardExpiry(item);
-                                const imgSrc = item.image_url
-                                    ? (item.image_url.startsWith('http') ? item.image_url : `${API_BASE_URL}/${String(item.image_url).replace(/^\/+/, '')}`)
-                                    : null;
+                                const imgSrc = item.image_url ? resolveImageUrl(item.image_url) : null;
                                 return (
                                     <tr key={item.id} className={isSelected ? 'row-selected' : ''}>
                                         <td>

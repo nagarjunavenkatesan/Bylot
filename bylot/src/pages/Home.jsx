@@ -59,6 +59,7 @@ const Home = () => {
     const [products, setProducts] = useState([]);
     const [loadingProducts, setLoadingProducts] = useState(true);
     const [fetchError, setFetchError] = useState(null);
+    const [isOffline, setIsOffline] = useState(typeof navigator !== 'undefined' ? !navigator.onLine : false);
     const [showCityPicker, setShowCityPicker] = useState(false);
 
     // Load products from backend or fallback mock dataset
@@ -75,7 +76,10 @@ const Home = () => {
             setProducts(Array.isArray(data) ? data : []);
         } catch (err) {
             console.error('Error fetching products:', err);
-            setFetchError(err.message || 'Unable to fetch products from backend');
+            setFetchError({
+                message: err.message || 'Unable to fetch products from backend',
+                code: err.code || null,
+            });
             setProducts([]);
         } finally {
             setLoadingProducts(false);
@@ -87,6 +91,20 @@ const Home = () => {
             loadProducts();
         }
     }, [locationLoading, loadProducts]);
+
+    useEffect(() => {
+        const handleOnline = () => {
+            setIsOffline(false);
+            if (fetchError) loadProducts();
+        };
+        const handleOffline = () => setIsOffline(true);
+        window.addEventListener('online', handleOnline);
+        window.addEventListener('offline', handleOffline);
+        return () => {
+            window.removeEventListener('online', handleOnline);
+            window.removeEventListener('offline', handleOffline);
+        };
+    }, [fetchError, loadProducts]);
 
     const handleAdminDelete = async (productId) => {
         if (!window.confirm('Delete this listing permanently?')) return;
@@ -200,22 +218,12 @@ const Home = () => {
                     </div>
                     <div className="container hero-content" style={{ position: 'relative', zIndex: 2 }}>
                         <div className="hero-text">
-                            <motion.h1
-                                initial={{ opacity: 0, y: -20 }}
-                                animate={{ opacity: 1, y: 0 }}
-                                transition={{ duration: 0.6 }}
-                                style={{ fontSize: '3.2rem', marginBottom: '1rem' }}
-                            >
+                            <h1 style={{ fontSize: '3.2rem', marginBottom: '1rem' }}>
                                 Save Food. Save Money. <span className="highlight">Stop Waste.</span>
-                            </motion.h1>
-                            <motion.p
-                                initial={{ opacity: 0 }}
-                                animate={{ opacity: 1 }}
-                                transition={{ delay: 0.2, duration: 0.6 }}
-                                style={{ fontSize: '1.15rem', marginBottom: '1.5rem' }}
-                            >
+                            </h1>
+                            <p style={{ fontSize: '1.15rem', marginBottom: '1.5rem' }}>
                                 Discover fresh surplus produce, bakery items, dairy & daily essentials from local stores at up to 70% off near you.
-                            </motion.p>
+                            </p>
 
                             {/* Hero Search Box */}
                             <motion.div
@@ -289,8 +297,16 @@ const Home = () => {
                             transition={{ duration: 0.8 }}
                         >
                             <img
-                                src="https://images.unsplash.com/photo-1542838132-92c53300491e?auto=format&fit=crop&w=800&q=80"
+                                src="https://images.unsplash.com/photo-1542838132-92c53300491e?auto=format&fit=crop&w=800&q=75"
                                 alt="Fresh discount groceries"
+                                width="560"
+                                height="340"
+                                fetchPriority="high"
+                                decoding="async"
+                                onError={e => {
+                                    e.currentTarget.onerror = null;
+                                    e.currentTarget.src = 'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" width="560" height="340" viewBox="0 0 560 340"%3E%3Crect width="560" height="340" rx="24" fill="%23eef2ff"/%3E%3Ctext x="50%25" y="50%25" dominant-baseline="middle" text-anchor="middle" fill="%234f46e5" font-family="sans-serif" font-size="22" font-weight="bold"%3EBylot Fresh Local Deals%3C/text%3E%3C/svg%3E';
+                                }}
                                 style={{ borderRadius: 'var(--radius-lg)', boxShadow: 'var(--shadow-lg)', maxHeight: '340px', objectFit: 'cover' }}
                             />
                         </motion.div>
@@ -491,13 +507,27 @@ const Home = () => {
                             <Loader />
                         </div>
                     ) : fetchError ? (
-                        <div className="fetch-error-banner">
-                            <span className="fetch-error-icon">⚠️</span>
+                        <div className="fetch-error-banner" role="alert" title={fetchError.message || ''}>
+                            <span className="fetch-error-icon" aria-hidden="true">⚠️</span>
                             <div className="fetch-error-body">
-                                <strong>Backend Notice</strong>
-                                <p>{fetchError}</p>
+                                <strong>
+                                    {isOffline || fetchError.code === 'ENETUNREACH'
+                                        ? 'You are currently offline'
+                                        : fetchError.code === 'ETIMEDOUT'
+                                            ? 'Request timed out'
+                                            : "We can't reach Bylot right now"}
+                                </strong>
+                                <p>
+                                    {isOffline || fetchError.code === 'ENETUNREACH'
+                                        ? 'Check your internet connection. Deals will reload automatically when you reconnect.'
+                                        : fetchError.code === 'ETIMEDOUT'
+                                            ? 'The server took too long to respond. Please try again shortly.'
+                                            : 'Check your internet connection and try again. If you are online, the Bylot service may be temporarily unavailable.'}
+                                </p>
                             </div>
-                            <button className="btn btn-primary" onClick={loadProducts}>Retry</button>
+                            <button className="btn btn-primary" type="button" onClick={loadProducts}>
+                                Try again
+                            </button>
                         </div>
                     ) : (
                         <motion.div

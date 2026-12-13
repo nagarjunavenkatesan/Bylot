@@ -12,7 +12,7 @@ import {
   FaCalendarAlt,
   FaFileAlt
 } from 'react-icons/fa';
-import { API_BASE_URL, getAccessToken } from '../api/backendApi';
+import { apiDownloadBlob } from '../api/backendApi';
 
 function formatBytes(bytes) {
   if (!bytes || bytes === 0) return '0 B';
@@ -122,24 +122,15 @@ export default function AdminReportsTab({ adminRequest }) {
     setDownloadingId(report.reportId);
     setError('');
     try {
-      const token = getAccessToken();
-      const res = await fetch(`${API_BASE_URL}/api/admin/reports/${report.reportId}/download`, {
-        headers: {
-          Authorization: `Bearer ${token}`
-        }
-      });
-
-      if (!res.ok) {
-        const payload = await res.json().catch(() => ({}));
-        throw new Error(payload.message || `Download failed (${res.status})`);
-      }
+      const { blob, filename } = await apiDownloadBlob(
+        `/api/admin/reports/${encodeURIComponent(report.reportId)}/download`
+      );
 
       // Stream blob to browser download
-      const blob = await res.blob();
       const downloadUrl = window.URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = downloadUrl;
-      link.download = `${report.reportId}.zip`;
+      link.download = filename || `${report.reportId}.zip`;
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate, useLocation, Link } from 'react-router-dom';
 import { FaEye, FaEyeSlash } from 'react-icons/fa';
 import { GoogleLogin } from '@react-oauth/google';
@@ -39,6 +39,15 @@ const Login = () => {
     const [error, setError] = useState('');
     const [twoFactorChallenge, setTwoFactorChallenge] = useState(null);
 
+    // Present only inside the Bylot Android shell. Google blocks OAuth inside
+    // embedded WebViews, so the app performs the sign-in natively and hands the
+    // resulting ID token back through this event.
+    const nativeBridge =
+        typeof window !== 'undefined' && window.BylotNative ? window.BylotNative : null;
+    const nativeGoogle = nativeBridge && typeof nativeBridge.isGoogleSignInConfigured === 'function'
+        ? nativeBridge.isGoogleSignInConfigured()
+        : false;
+
     useEffect(() => {
         if (user) {
             const redirect = location.state?.from || getRedirectPath(user.role);
@@ -67,6 +76,10 @@ const Login = () => {
             }
             const userData = payload?.user;
             const accessToken = payload?.accessToken || payload?.user?.token;
+            if (!userData || !accessToken) {
+                setError('Sign-in returned an incomplete session. Please try again.');
+                return;
+            }
             login({ ...userData, accessToken });
             const redirect = location.state?.from || getRedirectPath(userData?.role);
             navigate(redirect, { replace: true });
@@ -77,7 +90,7 @@ const Login = () => {
         }
     };
 
-    const handleGoogleSuccess = async (credentialResponse) => {
+    const handleGoogleSuccess = useCallback(async (credentialResponse) => {
         setLoading(true);
         setError('');
         try {
@@ -92,6 +105,10 @@ const Login = () => {
             }
             const userData = payload?.user;
             const accessToken = payload?.accessToken || payload?.user?.token;
+            if (!userData || !accessToken) {
+                setError('Google sign-in returned an incomplete session. Please try again.');
+                return;
+            }
             login({ ...userData, accessToken });
             const redirect = location.state?.from || getRedirectPath(userData?.role);
             navigate(redirect, { replace: true });
@@ -100,11 +117,31 @@ const Login = () => {
         } finally {
             setLoading(false);
         }
-    };
+    }, [login, navigate, location.state]);
 
-    const handleGoogleError = () => {
+    const handleGoogleError = useCallback(() => {
         setError('Google sign-in was cancelled or encountered an error.');
-    };
+    }, []);
+
+    useEffect(() => {
+        const onNativeToken = (event) => {
+            const idToken = event?.detail?.idToken;
+            if (idToken) {
+                handleGoogleSuccess({ credential: idToken });
+            } else {
+                handleGoogleError();
+            }
+        };
+        const onNativeError = (event) => {
+            setError(event?.detail?.message || 'Google sign-in failed. Please try again.');
+        };
+        window.addEventListener('bylot:native-google-token', onNativeToken);
+        window.addEventListener('bylot:native-google-error', onNativeError);
+        return () => {
+            window.removeEventListener('bylot:native-google-token', onNativeToken);
+            window.removeEventListener('bylot:native-google-error', onNativeError);
+        };
+    }, [handleGoogleSuccess, handleGoogleError]);
 
     const handleTwoFactorSuccess = (authPayload) => {
         const payload = authPayload?.data || authPayload;
@@ -257,7 +294,39 @@ const Login = () => {
                     </div>
 
                     <div style={{ display: 'flex', justifyContent: 'center', minHeight: '44px' }}>
-                        {isGoogleConfigured ? (
+                        {nativeBridge ? (
+                            nativeGoogle ? (
+                                <button
+                                    type="button"
+                                    className="btn btn-secondary"
+                                    style={{ width: '100%', maxWidth: '300px' }}
+                                    disabled={loading}
+                                    onClick={() => {
+                                        try {
+                                            nativeBridge.googleSignIn();
+                                        } catch {
+                                            setError('Google sign-in is not available on this device.');
+                                        }
+                                    }}
+                                >
+                                    <span aria-hidden="true" style={{ fontWeight: 700 }}>G</span>
+                                    <span style={{ marginLeft: '0.5rem' }}>Continue with Google</span>
+                                </button>
+                            ) : (
+                                <div style={{
+                                    padding: '0.75rem 1rem',
+                                    backgroundColor: 'var(--bg-surface, rgba(0,0,0,0.03))',
+                                    border: '1px dashed var(--border, #cbd5e1)',
+                                    borderRadius: 'var(--radius-sm, 8px)',
+                                    fontSize: '0.82rem',
+                                    color: 'var(--text-muted, #64748b)',
+                                    textAlign: 'center',
+                                    width: '100%'
+                                }}>
+                                    ℹ️ Google sign-in isn\'t configured for this app build. Use your email and password.
+                                </div>
+                            )
+                        ) : isGoogleConfigured ? (
                             <GoogleLogin
                                 onSuccess={handleGoogleSuccess}
                                 onError={handleGoogleError}

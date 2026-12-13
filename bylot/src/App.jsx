@@ -3,9 +3,10 @@ import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-d
 import Layout from './components/Layout';
 import Home from './pages/Home';
 import Loader from './components/Loader';
-import AIAssistant from './components/AIAssistant';
 import { LocationProvider } from './context/LocationContext';
 import { useAuth } from './context/AuthContext';
+
+const AIAssistant = lazy(() => import('./components/AIAssistant'));
 
 // Route-level code splitting
 const Browse = lazy(() => import('./pages/Browse'));
@@ -93,7 +94,9 @@ function App() {
               <Route path="*" element={<NotFound />} />
             </Routes>
           </Suspense>
-          <AIAssistant />
+          <Suspense fallback={null}>
+            <AIAssistant />
+          </Suspense>
         </Layout>
       </LocationProvider>
     </Router>

@@ -10,8 +10,9 @@
 
 const fs = require("fs");
 const path = require("path");
-const mysql = require("mysql2/promise");
 require("dotenv").config({ path: path.join(__dirname, "../.env") });
+const { getThumbUrlOrPath } = require("../middleware/uploadMiddleware");
+const mysql = require("mysql2/promise");
 
 const isDryRun = process.argv.includes("--dry-run");
 
@@ -39,11 +40,19 @@ async function run() {
 
     const referenced = new Set();
 
+    const addReferencedWithThumb = (rawUrl) => {
+      if (!rawUrl || typeof rawUrl !== "string") return;
+      const clean = rawUrl.trim();
+      referenced.add(clean);
+      const thumb = getThumbUrlOrPath(clean);
+      if (thumb) referenced.add(thumb);
+    };
+
     for (const row of userRows) {
-      if (row.profile_image) referenced.add(row.profile_image.trim());
+      addReferencedWithThumb(row.profile_image);
     }
     for (const row of productRows) {
-      if (row.image_url) referenced.add(row.image_url.trim());
+      addReferencedWithThumb(row.image_url);
     }
 
     console.log(`[ORPHAN-CLEANUP] Found ${referenced.size} referenced image URLs in database.`);
@@ -73,6 +82,9 @@ async function run() {
     let deletedBytes = 0;
 
     for (const fileObj of files) {
+      if (path.basename(fileObj.fullPath) === ".gitkeep") {
+        continue;
+      }
       const relPath = path.relative(uploadDir, fileObj.fullPath).replace(/\\/g, "/");
       const expectedUrl = `/uploads/${relPath}`;
 

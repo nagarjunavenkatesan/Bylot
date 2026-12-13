@@ -10,7 +10,7 @@ import {
     FaExclamationTriangle,
     FaTimes
 } from 'react-icons/fa';
-import { API_BASE_URL, getAccessToken } from '../api/backendApi';
+import { apiRequest } from '../api/backendApi';
 import TwoFactorAuthFlow from './TwoFactorAuthFlow';
 
 const AdminTwoFactorSettings = () => {
@@ -37,14 +37,7 @@ const AdminTwoFactorSettings = () => {
         setLoading(true);
         setError('');
         try {
-            const token = getAccessToken();
-            const res = await fetch(`${API_BASE_URL}/api/admin/2fa/status`, {
-                headers: {
-                    'Content-Type': 'application/json',
-                    ...(token ? { Authorization: `Bearer ${token}` } : {})
-                }
-            });
-            const data = await res.json();
+            const data = await apiRequest('/api/admin/2fa/status');
             if (data.success) {
                 setStatusData(data.data);
             } else {
@@ -66,15 +59,9 @@ const AdminTwoFactorSettings = () => {
         setActionLoading(true);
         setError('');
         try {
-            const token = getAccessToken();
-            const res = await fetch(`${API_BASE_URL}/api/admin/2fa/setup`, {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    ...(token ? { Authorization: `Bearer ${token}` } : {})
-                }
+            const data = await apiRequest('/api/admin/2fa/setup', {
+                method: 'POST'
             });
-            const data = await res.json();
             if (data.success && data.data) {
                 setSetupChallenge(data.data);
             } else {
@@ -105,16 +92,10 @@ const AdminTwoFactorSettings = () => {
         setActionLoading(true);
         setError('');
         try {
-            const token = getAccessToken();
-            const res = await fetch(`${API_BASE_URL}/api/admin/2fa/regenerate-recovery-codes`, {
+            const data = await apiRequest('/api/admin/2fa/regenerate-recovery-codes', {
                 method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    ...(token ? { Authorization: `Bearer ${token}` } : {})
-                },
                 body: JSON.stringify({ currentTotp: cleanCode })
             });
-            const data = await res.json();
             const codes = data?.data?.recoveryCodes || data?.recoveryCodes;
             if (data.success && Array.isArray(codes)) {
                 setNewRecoveryCodes(codes);
@@ -143,16 +124,10 @@ const AdminTwoFactorSettings = () => {
         setActionLoading(true);
         setError('');
         try {
-            const token = getAccessToken();
-            const res = await fetch(`${API_BASE_URL}/api/admin/2fa/disable`, {
+            const data = await apiRequest('/api/admin/2fa/disable', {
                 method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    ...(token ? { Authorization: `Bearer ${token}` } : {})
-                },
                 body: JSON.stringify({ currentTotp: cleanCode, password: disablePassword })
             });
-            const data = await res.json();
             if (data.success) {
                 setShowDisableModal(false);
                 setDisableTotpCode('');

@@ -55,7 +55,7 @@ function authorize(...roles) {
     }
     // Mandatory Admin 2FA check: administrators cannot access admin business routes without active 2FA
     // Allow self-service 2FA status and enrollment endpoints
-    const isSelf2faEndpoint = req.baseUrl === "/api/admin" && (req.path === "/2fa/status" || req.path === "/2fa/setup");
+    const isSelf2faEndpoint = (req.baseUrl === "/api/admin" || req.baseUrl === "/api/v1/admin") && (req.path === "/2fa/status" || req.path === "/2fa/setup");
     if (!isSelf2faEndpoint && roles.includes("admin") && req.user.role === "admin") {
       try {
         const [rows] = await pool.execute(

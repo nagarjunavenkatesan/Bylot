@@ -2,6 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { formatCardExpiry } from './expiry.js';
 
+function toLocalYmd(date) {
+    const y = date.getFullYear();
+    const m = String(date.getMonth() + 1).padStart(2, '0');
+    const d = String(date.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+}
+
 test('formatCardExpiry — date-only expiry string', () => {
     const res = formatCardExpiry({ expiry_date: '2026-10-12' });
     assert.ok(res);
@@ -28,7 +35,7 @@ test('formatCardExpiry — expired in the past produces relative days', () => {
     // 10 days before today
     const past = new Date();
     past.setDate(past.getDate() - 10);
-    const pastStr = past.toISOString().slice(0, 10);
+    const pastStr = toLocalYmd(past);
 
     const res = formatCardExpiry({ expiry_date: pastStr });
     assert.ok(res);
@@ -39,7 +46,7 @@ test('formatCardExpiry — expired in the past produces relative days', () => {
 test('formatCardExpiry — expired yesterday', () => {
     const past = new Date();
     past.setDate(past.getDate() - 1);
-    const pastStr = past.toISOString().slice(0, 10);
+    const pastStr = toLocalYmd(past);
 
     const res = formatCardExpiry({ expiry_date: pastStr });
     assert.ok(res);
@@ -49,7 +56,7 @@ test('formatCardExpiry — expired yesterday', () => {
 
 test('formatCardExpiry — expired today when flagged expired', () => {
     const today = new Date();
-    const todayStr = today.toISOString().slice(0, 10);
+    const todayStr = toLocalYmd(today);
 
     const res = formatCardExpiry({ expiry_date: todayStr, isExpired: true });
     assert.ok(res);
@@ -60,7 +67,7 @@ test('formatCardExpiry — expired today when flagged expired', () => {
 test('formatCardExpiry — expiring in future produces Expires in N days', () => {
     const future = new Date();
     future.setDate(future.getDate() + 5);
-    const futureStr = future.toISOString().slice(0, 10);
+    const futureStr = toLocalYmd(future);
 
     const res = formatCardExpiry({ expiry_date: futureStr });
     assert.ok(res);

@@ -20,9 +20,11 @@ const Location = () => {
 
     const [products, setProducts] = useState([]);
     const [loading, setLoading] = useState(true);
+    const [fetchError, setFetchError] = useState(null);
 
     const loadLocationProducts = useCallback(async () => {
         setLoading(true);
+        setFetchError(null);
         try {
             const allProducts = await fetchProducts();
             const filtered = (Array.isArray(allProducts) ? allProducts : []).filter(p => {
@@ -34,6 +36,7 @@ const Location = () => {
             setProducts(filtered);
         } catch (err) {
             console.error('Error fetching location products:', err);
+            setFetchError(err.message || 'Unable to load location deals.');
             setProducts([]);
         } finally {
             setLoading(false);
@@ -88,6 +91,17 @@ const Location = () => {
 
                 {loading ? (
                     <Loader />
+                ) : fetchError ? (
+                    <div className="fetch-error-banner" role="alert">
+                        <span className="fetch-error-icon" aria-hidden="true">⚠️</span>
+                        <div className="fetch-error-body">
+                            <strong>Couldn't load deals for {cityName}</strong>
+                            <p>{fetchError}</p>
+                        </div>
+                        <button className="btn btn-primary" type="button" onClick={loadLocationProducts}>
+                            Try again
+                        </button>
+                    </div>
                 ) : products.length > 0 ? (
                     <div className="product-grid">
                         {products.map(product => (

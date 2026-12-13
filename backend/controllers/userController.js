@@ -47,7 +47,7 @@ const updateProfile = asyncHandler(async (req, res) => {
   return success(res, "Profile updated successfully", user);
 });
 
-const { deleteUploadedFile } = require("../middleware/uploadMiddleware");
+const { deleteUploadedImagePair } = require("../middleware/uploadMiddleware");
 
 const uploadProfileImage = asyncHandler(async (req, res) => {
   if (!req.file) throw new AppError("Profile image is required", 400);
@@ -55,13 +55,19 @@ const uploadProfileImage = asyncHandler(async (req, res) => {
   const oldImage = req.user.profile_image;
   try {
     await pool.execute("UPDATE users SET profile_image = ? WHERE id = ?", [imageUrl, req.user.id]);
-    if (oldImage && oldImage.startsWith("/uploads/")) {
-      deleteUploadedFile(oldImage);
+    if (oldImage && oldImage.startsWith("/uploads/") && oldImage !== imageUrl) {
+      const [usage] = await pool.execute(
+        "SELECT COUNT(*) AS count FROM users WHERE profile_image = ? AND id != ?",
+        [oldImage, req.user.id]
+      );
+      if ((usage[0]?.count || 0) === 0) {
+        deleteUploadedImagePair(oldImage);
+      }
     }
     return success(res, "Profile image uploaded successfully", { profileImage: imageUrl });
   } catch (err) {
     if (req.file.path) {
-      deleteUploadedFile(req.file.path);
+      deleteUploadedImagePair(req.file.path);
     }
     throw err;
   }

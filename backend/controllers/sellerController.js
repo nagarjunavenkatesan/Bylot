@@ -6,7 +6,7 @@ const slugify = require("../utils/slugify");
 const { getPagination, buildMeta } = require("../utils/pagination");
 const { findSellerByUserId } = require("../models/sellerModel");
 const { findProductById } = require("../models/productModel");
-const { publicFileUrl, deleteUploadedFile } = require("../middleware/uploadMiddleware");
+const { publicFileUrl, deleteUploadedImagePair } = require("../middleware/uploadMiddleware");
 const { clearHotCache } = require("./productController");
 const { isValidStateOrUT, resolveCanonicalState } = require("../config/indiaLocations");
 const auditLogger = require("../security/auditLogger");
@@ -17,13 +17,16 @@ async function requireSeller(userId) {
   return seller;
 }
 
-async function ensureSellerProfile(user) {
-  let seller = await findSellerByUserId(user.id);
+async function ensureAdminSellerProfile(user) {
+  if (user.role !== "admin") {
+    throw new AppError("Only administrators can auto-create an approved seller profile", 403);
+  }
+  const seller = await findSellerByUserId(user.id);
   if (seller) {
     return seller;
   }
 
-  const businessName = `${user.name || 'Bylot'} Store`;
+  const businessName = `${user.name || "Bylot"} Store`;
   const [ins] = await pool.execute(
     `INSERT INTO sellers (user_id, business_name, business_type, approval_status, status, country)
      VALUES (?, ?, 'mixed', 'approved', 'active', 'India')`,
@@ -33,8 +36,8 @@ async function ensureSellerProfile(user) {
     id: ins.insertId,
     user_id: user.id,
     business_name: businessName,
-    approval_status: 'approved',
-    status: 'active'
+    approval_status: "approved",
+    status: "active"
   };
 }
 
@@ -42,7 +45,13 @@ async function requireApprovedSeller(user) {
   if (user.status !== "active") {
     throw new AppError("Your user account is suspended or inactive", 403);
   }
-  const seller = await ensureSellerProfile(user);
+  if (user.role === "admin") {
+    return ensureAdminSellerProfile(user);
+  }
+  const seller = await findSellerByUserId(user.id);
+  if (!seller) {
+    throw new AppError("Seller profile not found. Please submit a seller application and await approval.", 403);
+  }
   if (seller.approval_status !== "approved" || seller.status !== "active") {
     throw new AppError("Your seller account is pending approval or inactive", 403);
   }
@@ -101,7 +110,10 @@ async function generateProductItemId() {
 }
 
 const addProduct = asyncHandler(async (req, res) => {
-  const seller = req.user.role === 'admin' ? await ensureSellerProfile(req.user) : await requireApprovedSeller(req.user);
+  try {
+    const seller = req.user.role === "admin"
+      ? await ensureAdminSellerProfile(req.user)
+      : await requireApprovedSeller(req.user);
 
   const body = req.body;
   const name = body.name ? String(body.name).trim() : '';
@@ -154,51 +166,49 @@ const addProduct = asyncHandler(async (req, res) => {
   const city = body.city ? String(body.city).trim().slice(0, 100) : null;
   const locality = body.locality ? String(body.locality).trim().slice(0, 190) : null;
 
-  let result;
-  try {
-    [result] = await pool.execute(
-      `INSERT INTO products
-       (product_item_id, seller_id, category_id, name, slug, description, sku, brand, mrp, selling_price, discount_percent,
-        stock_quantity, low_stock_threshold, expiry_date, manufacture_date, batch_number, product_type, image_url, status,
-        country, state, district, city, locality)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [
-        productItemId,
-        seller.id,
-        categoryId,
-        name,
-        slug,
-        body.description || null,
-        body.sku || null,
-        body.brand || null,
-        mrp,
-        sellingPrice,
-        discount,
-        stockQuantity,
-        Number(body.lowStockThreshold) || 5,
-        body.expiryDate || null,
-        body.manufactureDate || null,
-        body.batchNumber || null,
-        body.productType || "daily_essential",
-        imageUrl,
-        productStatus,
-        country,
-        canonicalState,
-        district,
-        city,
-        locality
-      ]
-    );
-  } catch (err) {
-    if (req.file) {
-      deleteUploadedFile(req.file.path);
-    }
-    throw err;
-  }
+  const [result] = await pool.execute(
+    `INSERT INTO products
+     (product_item_id, seller_id, category_id, name, slug, description, sku, brand, mrp, selling_price, discount_percent,
+      stock_quantity, low_stock_threshold, expiry_date, manufacture_date, batch_number, product_type, image_url, status,
+      country, state, district, city, locality)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [
+      productItemId,
+      seller.id,
+      categoryId,
+      name,
+      slug,
+      body.description || null,
+      body.sku || null,
+      body.brand || null,
+      mrp,
+      sellingPrice,
+      discount,
+      stockQuantity,
+      Number(body.lowStockThreshold) || 5,
+      body.expiryDate || null,
+      body.manufactureDate || null,
+      body.batchNumber || null,
+      body.productType || "daily_essential",
+      imageUrl,
+      productStatus,
+      country,
+      canonicalState,
+      district,
+      city,
+      locality
+    ]
+  );
 
   clearHotCache();
   const product = await findProductById(result.insertId, true);
   return success(res, "Product added successfully", product, 201);
+  } catch (err) {
+    if (req.file) {
+      deleteUploadedImagePair(req.file.path);
+    }
+    throw err;
+  }
 });
 
 const upsertSellerProfile = asyncHandler(async (req, res) => {
@@ -273,8 +283,15 @@ const getSellerProfile = asyncHandler(async (req, res) => {
 
 const uploadProductImage = asyncHandler(async (req, res) => {
   // Only approved sellers or admins can upload product images
-  if (req.user.role !== "admin") {
-    await requireApprovedSeller(req.user);
+  try {
+    if (req.user.role !== "admin") {
+      await requireApprovedSeller(req.user);
+    }
+  } catch (err) {
+    if (req.file) {
+      deleteUploadedImagePair(req.file.path);
+    }
+    throw err;
   }
 
   if (!req.file) throw new AppError("Product image is required", 400);
@@ -404,12 +421,23 @@ const editProduct = asyncHandler(async (req, res) => {
         `UPDATE products SET ${fields.map(([key]) => `${key} = ?`).join(", ")} WHERE id = ?`,
         [...fields.map(([, value]) => value), req.params.id]
       );
-      if (req.file && product.image_url && product.image_url.startsWith("/uploads/")) {
-        deleteUploadedFile(product.image_url);
+      if (
+        req.file &&
+        product.image_url &&
+        product.image_url.startsWith("/uploads/") &&
+        product.image_url !== updates.image_url
+      ) {
+        const [usage] = await pool.execute(
+          "SELECT COUNT(*) AS count FROM products WHERE image_url = ? AND id != ?",
+          [product.image_url, req.params.id]
+        );
+        if ((usage[0]?.count || 0) === 0) {
+          deleteUploadedImagePair(product.image_url);
+        }
       }
     } catch (err) {
       if (req.file) {
-        deleteUploadedFile(req.file.path);
+        deleteUploadedImagePair(req.file.path);
       }
       throw err;
     }

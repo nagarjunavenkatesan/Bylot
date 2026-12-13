@@ -62,8 +62,17 @@ const Register = () => {
                 method: 'POST',
                 body: JSON.stringify({ idToken: credentialResponse.credential }),
             });
-            const userData = data.data?.user || data.user;
-            const accessToken = data.data?.accessToken || data.accessToken || data.user?.token;
+            const payload = data?.data || data;
+            if (payload?.requires2FA || payload?.requires2FASetup) {
+                navigate('/login', { replace: true });
+                return;
+            }
+            const userData = payload?.user;
+            const accessToken = payload?.accessToken || payload?.user?.token;
+            if (!userData || !accessToken) {
+                setError('Google sign-up returned an incomplete session. Please try again.');
+                return;
+            }
             login({ ...userData, accessToken });
             navigate(getRedirectPath(userData.role), { replace: true });
         } catch (err) {

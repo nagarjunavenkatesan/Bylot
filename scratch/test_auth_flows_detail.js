@@ -4,6 +4,11 @@
  */
 
 const BASE_URL = 'http://localhost:5000';
+const TEST_PASSWORD = process.env.TEST_ADMIN_PASSWORD || '';
+if (!TEST_PASSWORD) {
+  console.error('Missing TEST_ADMIN_PASSWORD environment variable.');
+  process.exit(1);
+}
 
 function redact(obj) {
   if (!obj || typeof obj !== 'object') return obj;
@@ -45,7 +50,7 @@ async function verifyAllAuthFlows() {
   console.log('--- 1. Valid Login ---');
   const validLogin = await req('/api/auth/login', {
     method: 'POST',
-    body: JSON.stringify({ email: 'buyer@bylot.in', password: 'Bylot#2026Secured!' })
+    body: JSON.stringify({ email: 'buyer@bylot.in', password: TEST_PASSWORD })
   });
   console.log('Status:', validLogin.status);
   console.log('Response:', JSON.stringify(validLogin.body, null, 2));
@@ -62,7 +67,7 @@ async function verifyAllAuthFlows() {
   const newEmail = `verify_reg_${Date.now()}@bylot.in`;
   const reg = await req('/api/auth/register', {
     method: 'POST',
-    body: JSON.stringify({ name: 'Independent Verifier', email: newEmail, password: 'Bylot#2026Secured!' })
+    body: JSON.stringify({ name: 'Independent Verifier', email: newEmail, password: TEST_PASSWORD })
   });
   console.log('Status:', reg.status);
   console.log('Response:', JSON.stringify(reg.body, null, 2));
@@ -87,7 +92,7 @@ async function verifyAllAuthFlows() {
   console.log('\n--- 7. Admin 2FA Trigger ---');
   const adminLogin = await req('/api/auth/login', {
     method: 'POST',
-    body: JSON.stringify({ email: 'admin@bylot.in', password: 'Bylot#2026Secured!' })
+    body: JSON.stringify({ email: 'admin@bylot.in', password: TEST_PASSWORD })
   });
   console.log('Status:', adminLogin.status);
   console.log('Response (2FA Challenge):', JSON.stringify(adminLogin.body, null, 2));
@@ -96,7 +101,7 @@ async function verifyAllAuthFlows() {
   // Log in again to get fresh cookie
   const freshLogin = await req('/api/auth/login', {
     method: 'POST',
-    body: JSON.stringify({ email: 'buyer@bylot.in', password: 'Bylot#2026Secured!' })
+    body: JSON.stringify({ email: 'buyer@bylot.in', password: TEST_PASSWORD })
   });
   const refreshRes = await req('/api/auth/refresh-token', {
     method: 'POST',
@@ -116,7 +121,7 @@ async function verifyAllAuthFlows() {
   console.log('\n--- 10. Logout & Cookie Invalidation ---');
   const postRefreshLogin = await req('/api/auth/login', {
     method: 'POST',
-    body: JSON.stringify({ email: 'seller@bylot.in', password: 'Bylot#2026Secured!' })
+    body: JSON.stringify({ email: 'seller@bylot.in', password: TEST_PASSWORD })
   });
   const logoutRes = await req('/api/auth/logout', {
     method: 'POST',
@@ -138,7 +143,7 @@ async function verifyAllAuthFlows() {
   console.log('\n--- 12. Suspended / Blocked Account ---');
   const blockedLogin = await req('/api/auth/login', {
     method: 'POST',
-    body: JSON.stringify({ email: 'blocked_user_fixture@bylot.in', password: 'Bylot#2026Secured!' })
+    body: JSON.stringify({ email: 'blocked_user_fixture@bylot.in', password: TEST_PASSWORD })
   });
   console.log('Status:', blockedLogin.status);
   console.log('Response:', JSON.stringify(blockedLogin.body, null, 2));
@@ -147,7 +152,7 @@ async function verifyAllAuthFlows() {
   const targetEmail = `lockout_indep_${Date.now()}@bylot.in`;
   await req('/api/auth/register', {
     method: 'POST',
-    body: JSON.stringify({ name: 'Target', email: targetEmail, password: 'Bylot#2026Secured!' })
+    body: JSON.stringify({ name: 'Target', email: targetEmail, password: TEST_PASSWORD })
   });
   let lockStatus = 0;
   let lockBody = null;

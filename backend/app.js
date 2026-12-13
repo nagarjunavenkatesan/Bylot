@@ -87,7 +87,16 @@ app.use(cors({
   },
   credentials: true,
   methods: ["GET", "HEAD", "PUT", "PATCH", "POST", "DELETE", "OPTIONS"],
-  allowedHeaders: ["Content-Type", "Authorization", "X-Requested-With", "Accept"]
+  allowedHeaders: [
+    "Content-Type",
+    "Authorization",
+    "X-Requested-With",
+    "Accept",
+    "X-Bylot-Handshake",
+    "X-Request-Id",
+    "x-client-platform",
+    "x-api-key"
+  ]
 }));
 
 app.use(express.json({ limit: "5mb" }));
@@ -121,7 +130,7 @@ app.use("/uploads", (req, res, next) => {
 }));
 
 // Liveness probe (process up, no DB dependency)
-app.get(["/health/live", "/api/health/live"], (req, res) => {
+app.get(["/health/live", "/api/health/live", "/api/v1/health/live"], (req, res) => {
   res.json({
     success: true,
     message: "Bylot API process is live",
@@ -133,7 +142,7 @@ app.get(["/health/live", "/api/health/live"], (req, res) => {
 });
 
 // Readiness / Health check endpoints - verifies process, DB connectivity, and circuit status
-app.get(["/health", "/api/health", "/ready", "/api/ready", "/health/ready", "/api/health/ready"], async (req, res) => {
+app.get(["/health", "/api/health", "/api/v1/health", "/ready", "/api/ready", "/api/v1/ready", "/health/ready", "/api/health/ready", "/api/v1/health/ready"], async (req, res) => {
   try {
     const connection = await pool.getConnection();
     try {
@@ -164,7 +173,7 @@ app.get(["/health", "/api/health", "/ready", "/api/ready", "/health/ready", "/ap
   }
 });
 
-app.get(["/health/db", "/api/health/db"], async (req, res) => {
+app.get(["/health/db", "/api/health/db", "/api/v1/health/db"], async (req, res) => {
   try {
     const connection = await pool.getConnection();
     try {
@@ -190,7 +199,7 @@ app.get(["/health/db", "/api/health/db"], async (req, res) => {
 app.use(["/api", "/mcp"], apiGateway);
 
 // Public config endpoint - safe, non-blocking, returns only safe public keys
-app.get("/api/config", (req, res) => {
+app.get(["/api/config", "/api/v1/config"], (req, res) => {
   res.set("Cache-Control", "public, max-age=300");
   res.json({
     success: true,
@@ -200,26 +209,26 @@ app.get("/api/config", (req, res) => {
   });
 });
 
-// Direct authentication aliases for frontend compatibility
-app.post("/api/register", authLimiter, authValidators.register, validate, authController.register);
-app.post("/api/login", authLimiter, authValidators.login, validate, authController.login);
+// Direct authentication aliases for frontend compatibility (both /api and /api/v1)
+app.post(["/api/register", "/api/v1/register"], authLimiter, authValidators.register, validate, authController.register);
+app.post(["/api/login", "/api/v1/login"], authLimiter, authValidators.login, validate, authController.login);
 
 const seoRoutes = require("./routes/seoRoutes");
 
-// API & Dynamic SEO Routes
+// API & Dynamic SEO Routes (both canonical /api/v1/* and backward-compatible /api/*)
 app.use("/", seoRoutes);
-app.use("/api/seo", seoRoutes);
-app.use("/api/auth", authRoutes);
-app.use("/api/users", userRoutes);
-app.use("/api/products", productRoutes);
-app.use("/api/items", productRoutes);
-app.use("/api/sellers", sellerRoutes);
-app.use("/api/orders", orderRoutes);
-app.use("/api/categories", categoryRoutes);
-app.use("/api/notifications", notificationRoutes);
-app.use("/api/admin", adminRoutes);
-app.use("/api/security", securityRoutes);
-app.use("/api/locations", locationRoutes);
+app.use(["/api/seo", "/api/v1/seo"], seoRoutes);
+app.use(["/api/auth", "/api/v1/auth"], authRoutes);
+app.use(["/api/users", "/api/v1/users"], userRoutes);
+app.use(["/api/products", "/api/v1/products"], productRoutes);
+app.use(["/api/items", "/api/v1/items"], productRoutes);
+app.use(["/api/sellers", "/api/v1/sellers"], sellerRoutes);
+app.use(["/api/orders", "/api/v1/orders"], orderRoutes);
+app.use(["/api/categories", "/api/v1/categories"], categoryRoutes);
+app.use(["/api/notifications", "/api/v1/notifications"], notificationRoutes);
+app.use(["/api/admin", "/api/v1/admin"], adminRoutes);
+app.use(["/api/security", "/api/v1/security"], securityRoutes);
+app.use(["/api/locations", "/api/v1/locations"], locationRoutes);
 app.use("/mcp", mcpRoutes);
 
 // Strictly deny direct web access to private storage (reports, keys, evidence archives)

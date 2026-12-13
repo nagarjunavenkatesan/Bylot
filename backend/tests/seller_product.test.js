@@ -218,4 +218,74 @@ describe("Seller and Product Rule Tests", () => {
     expect(uploadRes.status).toBe(429);
     expect(uploadRes.body.message).toMatch(/upload quota exceeded/i);
   });
+
+  test("User with role='seller' and no seller profile is NOT auto-approved and gets 403", async () => {
+    const bareSeller = await createTestUser({ email: `nosellerrow_${Date.now()}@example.com`, role: "seller" });
+    testEmails.push(bareSeller.email);
+    const token = signAccessToken(bareSeller);
+
+    const res = await request(app)
+      .post("/api/sellers/products")
+      .set("Authorization", `Bearer ${token}`)
+      .send({
+        name: "Unauthorized Unapplied Seller Item",
+        categoryId: 1,
+        sellingPrice: 50,
+        mrp: 100,
+        stockQuantity: 5
+      });
+
+    expect(res.status).toBe(403);
+    const [sellerRows] = await pool.execute("SELECT id FROM sellers WHERE user_id = ?", [bareSeller.id]);
+    expect(sellerRows.length).toBe(0);
+  });
+
+  test("Pending seller receives 403 until admin approves seller application", async () => {
+    const applicant = await createTestUser({ email: `pendingseller_${Date.now()}@example.com`, role: "customer" });
+    testEmails.push(applicant.email);
+    const applicantToken = signAccessToken(applicant);
+
+    // Apply for seller profile
+    const applyRes = await request(app)
+      .post("/api/sellers/profile")
+      .set("Authorization", `Bearer ${applicantToken}`)
+      .send({
+        businessName: "Pending Verification Store",
+        businessType: "mixed"
+      });
+    expect(applyRes.status).toBe(201);
+    const sellerId = applyRes.body.data.id;
+    testSellers.push(sellerId);
+    expect(applyRes.body.data.approval_status).toBe("pending");
+
+    // Re-issue token reflecting updated role='seller'
+    const sellerToken = signAccessToken({ id: applicant.id, email: applicant.email, role: "seller" });
+    const blockedRes = await request(app)
+      .post("/api/sellers/products")
+      .set("Authorization", `Bearer ${sellerToken}`)
+      .send({
+        name: "Blocked Pending Item",
+        categoryId: 1,
+        sellingPrice: 30,
+        mrp: 60,
+        stockQuantity: 4
+      });
+    expect(blockedRes.status).toBe(403);
+
+    // Approve via admin role in DB / approve action
+    await pool.execute("UPDATE sellers SET approval_status = 'approved', status = 'active' WHERE id = ?", [sellerId]);
+
+    const allowedRes = await request(app)
+      .post("/api/sellers/products")
+      .set("Authorization", `Bearer ${sellerToken}`)
+      .send({
+        name: "Approved Seller Item",
+        categoryId: 1,
+        sellingPrice: 30,
+        mrp: 60,
+        stockQuantity: 4
+      });
+    expect(allowedRes.status).toBe(201);
+    testProducts.push(allowedRes.body.data.id);
+  });
 });

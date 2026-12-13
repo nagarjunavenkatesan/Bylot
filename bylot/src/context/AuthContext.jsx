@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useMemo } from 'react';
 import { setAccessToken, silentRefresh, apiRequest } from '../api/backendApi';
 
 const AuthContext = createContext(null);
@@ -44,16 +44,16 @@ export const AuthProvider = ({ children }) => {
         };
     }, []);
 
-    const login = (authData) => {
+    const login = useCallback((authData) => {
         const token = authData.accessToken || authData.token;
         if (token) {
             setAccessToken(token);
         }
         const userObj = authData.user || authData;
         setUser(userObj);
-    };
+    }, []);
 
-    const logout = async () => {
+    const logout = useCallback(async () => {
         try {
             await apiRequest('/api/auth/logout', { method: 'POST' });
         } catch {
@@ -62,10 +62,12 @@ export const AuthProvider = ({ children }) => {
             setAccessToken(null);
             setUser(null);
         }
-    };
+    }, []);
+
+    const value = useMemo(() => ({ user, login, logout, loading }), [user, login, logout, loading]);
 
     return (
-        <AuthContext.Provider value={{ user, login, logout, loading }}>
+        <AuthContext.Provider value={value}>
             {children}
         </AuthContext.Provider>
     );

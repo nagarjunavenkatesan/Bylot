@@ -8,7 +8,7 @@
     "build": "vite build",
     "start": "node app.js",
     "lint": "eslint .",
-    "test": "node --test src/utils/pricing.test.js src/utils/expiry.test.js src/utils/sellerDelete.test.js src/utils/terms.test.js src/utils/resilience.test.js",
+    "test": "node --test src/utils/pricing.test.js src/utils/expiry.test.js src/utils/sellerDelete.test.js src/utils/terms.test.js src/utils/resilience.test.js src/api/backendApi.test.js",
     "test:e2e": "playwright test",
     "preview": "vite preview"
   },

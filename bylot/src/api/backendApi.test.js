@@ -1,0 +1,240 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import {
+  apiDownloadBlob,
+  apiRequest,
+  clearApiCache,
+  fetchProductById,
+  fetchProducts,
+  getAccessToken,
+  setAccessToken,
+} from './backendApi.js';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const SRC_ROOT = path.resolve(__dirname, '..');
+
+function makeJsonResponse(body, status = 200, headers = {}) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'content-type': 'application/json', ...headers },
+  });
+}
+
+test('apiRequest attaches auth/CSRF headers and omits JSON Content-Type for FormData', async () => {
+  const originalFetch = globalThis.fetch;
+  const captured = [];
+
+  setAccessToken('initial-access-token');
+  globalThis.fetch = async (url, init) => {
+    captured.push({ url, init });
+    return makeJsonResponse({ success: true, data: { ok: true } });
+  };
+
+  try {
+    const jsonRes = await apiRequest('/api/admin/dashboard');
+    assert.equal(jsonRes.success, true);
+    assert.equal(captured[0].init.credentials, 'include');
+    assert.equal(captured[0].init.headers['X-Requested-With'], 'bylot');
+    assert.equal(captured[0].init.headers.Authorization, 'Bearer initial-access-token');
+    assert.equal(captured[0].init.headers['Content-Type'], 'application/json');
+
+    const fd = new FormData();
+    fd.append('name', 'Surplus Milk');
+    await apiRequest('/api/sellers/products', { method: 'POST', body: fd });
+    assert.equal(captured[1].init.headers['X-Requested-With'], 'bylot');
+    assert.equal(captured[1].init.headers.Authorization, 'Bearer initial-access-token');
+    assert.equal(captured[1].init.headers['Content-Type'], undefined);
+  } finally {
+    setAccessToken(null);
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('apiRequest coalesces concurrent 401 refreshes into a single refresh call and retries', async () => {
+  const originalFetch = globalThis.fetch;
+  let refreshCount = 0;
+
+  setAccessToken('expired-token');
+  globalThis.fetch = async (url, init) => {
+    if (String(url).includes('/api/auth/refresh-token')) {
+      refreshCount += 1;
+      await new Promise((r) => setTimeout(r, 15));
+      return makeJsonResponse({
+        success: true,
+        data: { accessToken: 'rotated-fresh-token', user: { id: 1, role: 'admin' } },
+      });
+    }
+
+    if (init.headers.Authorization === 'Bearer expired-token') {
+      return makeJsonResponse({ success: false, message: 'Token expired' }, 401);
+    }
+
+    assert.equal(init.headers.Authorization, 'Bearer rotated-fresh-token');
+    return makeJsonResponse({ success: true, data: { endpoint: url } });
+  };
+
+  try {
+    const [r1, r2, r3] = await Promise.all([
+      apiRequest('/api/security/status'),
+      apiRequest('/mcp/manifest'),
+      apiRequest('/api/admin/2fa/status'),
+    ]);
+
+    assert.equal(refreshCount, 1);
+    assert.equal(getAccessToken(), 'rotated-fresh-token');
+    assert.equal(r1.success, true);
+    assert.equal(r2.success, true);
+    assert.equal(r3.success, true);
+  } finally {
+    setAccessToken(null);
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('apiRequest skips silent refresh on auth endpoints like /api/admin/login', async () => {
+  const originalFetch = globalThis.fetch;
+  let refreshCount = 0;
+
+  setAccessToken(null);
+  globalThis.fetch = async (url) => {
+    if (String(url).includes('/api/auth/refresh-token')) {
+      refreshCount += 1;
+    }
+    return makeJsonResponse({ success: false, message: 'Invalid email or password.' }, 401);
+  };
+
+  try {
+    await assert.rejects(
+      () => apiRequest('/api/admin/login', { method: 'POST', body: JSON.stringify({ email: 'a@b.c', password: 'bad' }) }),
+      (err) => err.status === 401 && /Invalid email or password/.test(err.message)
+    );
+    assert.equal(refreshCount, 0);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('apiDownloadBlob streams binary files with Content-Disposition filename and handles 401 refresh', async () => {
+  const originalFetch = globalThis.fetch;
+  let refreshCount = 0;
+
+  setAccessToken('stale-admin-token');
+  globalThis.fetch = async (url, init) => {
+    if (String(url).includes('/api/auth/refresh-token')) {
+      refreshCount += 1;
+      return makeJsonResponse({
+        success: true,
+        data: { accessToken: 'fresh-admin-token', user: { id: 9, role: 'admin' } },
+      });
+    }
+
+    assert.equal(init.headers['X-Requested-With'], 'bylot');
+    assert.equal(init.credentials, 'include');
+
+    if (init.headers.Authorization === 'Bearer stale-admin-token') {
+      return makeJsonResponse({ success: false, message: 'Unauthorized' }, 401);
+    }
+
+    assert.equal(init.headers.Authorization, 'Bearer fresh-admin-token');
+    return new Response(new Uint8Array([0x50, 0x4b, 0x03, 0x04]), {
+      status: 200,
+      headers: {
+        'content-type': 'application/zip',
+        'content-disposition': 'attachment; filename="BYLOT-REPORT-TEST.zip"',
+      },
+    });
+  };
+
+  try {
+    const result = await apiDownloadBlob('/api/admin/reports/BYLOT-REPORT-TEST/download');
+    assert.equal(refreshCount, 1);
+    assert.equal(result.filename, 'BYLOT-REPORT-TEST.zip');
+    assert.equal(result.contentType, 'application/zip');
+    assert.ok(result.blob instanceof Blob);
+    assert.equal(result.blob.size, 4);
+  } finally {
+    setAccessToken(null);
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('apiRequest enforces timeoutMs via AbortController and rejects with ETIMEDOUT', async () => {
+  const originalFetch = globalThis.fetch;
+
+  globalThis.fetch = (_url, init) => new Promise((_resolve, reject) => {
+    init.signal.addEventListener('abort', () => {
+      const abortErr = new Error('The operation was aborted');
+      abortErr.name = 'AbortError';
+      reject(abortErr);
+    }, { once: true });
+  });
+
+  try {
+    await assert.rejects(
+      () => apiRequest('/api/products', { timeoutMs: 25 }),
+      (err) => err.code === 'ETIMEDOUT' && /Request timed out/.test(err.message)
+    );
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('fetchProducts and fetchProductById coalesce concurrent in-flight requests and surface ENETUNREACH offline', async () => {
+  const originalFetch = globalThis.fetch;
+  let productCalls = 0;
+
+  clearApiCache();
+  globalThis.fetch = async (url) => {
+    productCalls += 1;
+    await new Promise((r) => setTimeout(r, 15));
+    if (String(url).includes('/api/products/77')) {
+      return makeJsonResponse({ success: true, data: { id: 77, name: 'Test Cheese', mrp: 100, selling_price: 50 } });
+    }
+    return makeJsonResponse({ success: true, data: [{ id: 1, name: 'Test Milk', mrp: 60, selling_price: 30 }] });
+  };
+
+  try {
+    const [listA, listB] = await Promise.all([fetchProducts(), fetchProducts()]);
+    assert.equal(productCalls, 1);
+    assert.equal(listA.length, 1);
+    assert.equal(listB.length, 1);
+
+    const [pA, pB] = await Promise.all([fetchProductById(77), fetchProductById(77)]);
+    assert.equal(productCalls, 2);
+    assert.equal(pA.id, 77);
+    assert.equal(pB.id, 77);
+
+    clearApiCache();
+    globalThis.fetch = async () => {
+      throw new TypeError('Failed to fetch');
+    };
+    await assert.rejects(
+      () => fetchProducts({ page: 9 }),
+      (err) => err.code === 'ENETUNREACH' && /Unable to reach Bylot/i.test(err.message)
+    );
+  } finally {
+    clearApiCache();
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('All 5 target React components route requests through centralized backendApi helpers with zero raw fetch calls', () => {
+  const targets = [
+    { rel: 'pages/Sell.jsx', expected: ['apiRequest'] },
+    { rel: 'pages/AdminPanel.jsx', expected: ['apiRequest', 'X-Bylot-Handshake', 'resolveImageUrl'] },
+    { rel: 'components/AdminTwoFactorSettings.jsx', expected: ['apiRequest'] },
+    { rel: 'components/SecurityMcpDashboard.jsx', expected: ['apiRequest', '/mcp/manifest'] },
+    { rel: 'components/AdminReportsTab.jsx', expected: ['apiDownloadBlob'] },
+  ];
+
+  for (const target of targets) {
+    const src = fs.readFileSync(path.join(SRC_ROOT, target.rel), 'utf8');
+    assert.equal(/\bfetch\s*\(/.test(src), false, `${target.rel} must not contain direct fetch() calls`);
+    for (const token of target.expected) {
+      assert.ok(src.includes(token), `${target.rel} should use ${token}`);
+    }
+  }
+});

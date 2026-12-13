@@ -11,7 +11,7 @@ const Card = ({ children, className = '', ...props }) => {
             perspective={1000}
             scale={1.02}
             transitionSpeed={800}
-            gyroscope={true}
+            gyroscope={false}
         >
             <div className={`card-inner-3d ${className}`} {...props}>
                 {children}

@@ -1,6 +1,13 @@
 const { body, query, param } = require("express-validator");
 const { isValidStateOrUT } = require("../config/indiaLocations");
 
+function isSafeImageUrl(value) {
+  if (value === null || value === undefined) return true;
+  const trimmed = String(value).trim();
+  if (!trimmed) return true;
+  return /^(https?:\/\/|\/uploads\/)/i.test(trimmed);
+}
+
 const productId = [
   param("id").isInt({ min: 1 })
 ];
@@ -52,7 +59,12 @@ const createProduct = [
   body("manufactureDate").optional({ nullable: true }),
   body("batchNumber").optional({ nullable: true }).trim().isLength({ max: 80 }),
   body("productType").optional().isIn(["daily_essential", "near_expiry", "discount", "corporate_clearance"]),
-  body("imageUrl").optional({ nullable: true }).isString().isLength({ max: 500 }),
+  body("imageUrl").optional({ nullable: true }).isString().isLength({ max: 500 }).custom((value) => {
+    if (!isSafeImageUrl(value)) {
+      throw new Error("imageUrl must use http://, https://, or a /uploads/ path");
+    }
+    return true;
+  }),
   body("status").optional().isIn(["active", "inactive"]),
   body("state").optional({ nullable: true }).trim().custom((value) => {
     if (value && !isValidStateOrUT(value)) {
@@ -88,7 +100,12 @@ const updateProduct = [
   body("manufactureDate").optional({ nullable: true }).isISO8601(),
   body("batchNumber").optional({ nullable: true }).trim().isLength({ max: 80 }),
   body("productType").optional().isIn(["daily_essential", "near_expiry", "discount", "corporate_clearance"]),
-  body("imageUrl").optional({ nullable: true }).isString().isLength({ max: 500 }),
+  body("imageUrl").optional({ nullable: true }).isString().isLength({ max: 500 }).custom((value) => {
+    if (!isSafeImageUrl(value)) {
+      throw new Error("imageUrl must use http://, https://, or a /uploads/ path");
+    }
+    return true;
+  }),
   body("status").optional().isIn(["active", "inactive"]),
   body("state").optional({ nullable: true }).trim().custom((value) => {
     if (value && !isValidStateOrUT(value)) {

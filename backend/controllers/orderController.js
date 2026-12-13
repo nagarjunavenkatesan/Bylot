@@ -221,7 +221,12 @@ const getSellerOrders = asyncHandler(async (req, res) => {
     throw new AppError("Seller profile not found", 404);
   }
 
-  const sellerId = req.user.role === "admin" && req.query.sellerId ? Number(req.query.sellerId) : seller.id;
+  const sellerId = req.user.role === "admin" && req.query.sellerId
+    ? Number(req.query.sellerId)
+    : seller?.id;
+  if (!sellerId || !Number.isInteger(sellerId) || sellerId <= 0) {
+    throw new AppError("Valid sellerId is required", 400);
+  }
   const { page, limit } = getPagination(req.query);
   const safeLimit = Math.min(Math.max(1, Number(limit) || 20), 50);
   const safePage = Math.max(1, Number(page) || 1);

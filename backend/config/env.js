@@ -118,6 +118,17 @@ if (isProduction) {
   }
 }
 
+const rawGoogleClientIds = [
+  process.env.GOOGLE_CLIENT_ID,
+  process.env.GOOGLE_WEB_CLIENT_ID,
+  process.env.GOOGLE_ANDROID_CLIENT_ID,
+  ...(process.env.GOOGLE_CLIENT_IDS || "").split(",")
+]
+  .map((id) => (typeof id === "string" ? id.trim() : ""))
+  .filter(Boolean);
+const googleClientIds = Array.from(new Set(rawGoogleClientIds));
+const googleClientId = (process.env.GOOGLE_CLIENT_ID || process.env.GOOGLE_WEB_CLIENT_ID || googleClientIds[0] || "").trim();
+
 module.exports = {
   nodeEnv: process.env.NODE_ENV || "development",
   port: Number(process.env.PORT || 5000),
@@ -144,7 +155,8 @@ module.exports = {
     refreshExpiresIn: process.env.JWT_REFRESH_EXPIRES_IN || "30d"
   },
   bcryptSaltRounds: Number(process.env.BCRYPT_SALT_ROUNDS || 12),
-  googleClientId: process.env.GOOGLE_CLIENT_ID || "",
+  googleClientId,
+  googleClientIds,
   corsOrigins,
   uploadDir: process.env.UPLOAD_DIR || "uploads",
   maxFileSizeMb: Number(process.env.MAX_FILE_SIZE_MB || 5),

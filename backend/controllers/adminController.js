@@ -9,7 +9,7 @@ const { findProductById } = require("../models/productModel");
 const { issueTokens } = require("./authController");
 const { clearHotCache } = require("./productController");
 const { appCache, invalidateAdminCaches } = require("../utils/cache");
-const { deleteUploadedFile } = require("../middleware/uploadMiddleware");
+const { deleteUploadedImagePair } = require("../middleware/uploadMiddleware");
 const auditLogger = require("../security/auditLogger");
 const twoFactorService = require("../services/twoFactorService");
 const cryptoUtil = require("../security/cryptoUtil");
@@ -113,6 +113,7 @@ const approveSeller = asyncHandler(async (req, res) => {
   );
   if (!result.affectedRows) throw new AppError("Seller not found", 404);
   clearHotCache();
+  invalidateAdminCaches();
   return success(res, "Seller approval updated successfully", null);
 });
 
@@ -144,6 +145,7 @@ const blockUser = asyncHandler(async (req, res) => {
   const newStatus = req.body.status || "blocked";
   await pool.execute("UPDATE users SET status = ? WHERE id = ?", [newStatus, targetUserId]);
   clearHotCache();
+  invalidateAdminCaches();
   return success(res, "User status updated successfully", null);
 });
 
@@ -352,7 +354,7 @@ async function cleanupProductImages(imageUrls) {
         [imgUrl]
       );
       if (usage[0]?.count === 0) {
-        deleteUploadedFile(imgUrl);
+        deleteUploadedImagePair(imgUrl);
       }
     } catch {
       // Non-blocking cleanup

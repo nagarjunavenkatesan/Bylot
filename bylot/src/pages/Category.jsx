@@ -41,9 +41,11 @@ const Category = () => {
 
     const [products, setProducts] = useState([]);
     const [loading, setLoading] = useState(true);
+    const [fetchError, setFetchError] = useState(null);
 
     const loadCategoryProducts = useCallback(async () => {
         setLoading(true);
+        setFetchError(null);
         try {
             const allProducts = await fetchProducts();
             const filtered = (Array.isArray(allProducts) ? allProducts : []).filter(p => {
@@ -54,6 +56,7 @@ const Category = () => {
             setProducts(filtered);
         } catch (err) {
             console.error('Error fetching category products:', err);
+            setFetchError(err.message || 'Unable to load category deals.');
             setProducts([]);
         } finally {
             setLoading(false);
@@ -100,6 +103,17 @@ const Category = () => {
 
                 {loading ? (
                     <Loader />
+                ) : fetchError ? (
+                    <div className="fetch-error-banner" role="alert">
+                        <span className="fetch-error-icon" aria-hidden="true">⚠️</span>
+                        <div className="fetch-error-body">
+                            <strong>Couldn't load {categoryName} deals</strong>
+                            <p>{fetchError}</p>
+                        </div>
+                        <button className="btn btn-primary" type="button" onClick={loadCategoryProducts}>
+                            Try again
+                        </button>
+                    </div>
                 ) : products.length > 0 ? (
                     <div className="product-grid">
                         {products.map(product => (

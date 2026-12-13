@@ -14,9 +14,12 @@ const Header = ({ theme, toggleTheme }) => {
         setIsMenuOpen(!isMenuOpen);
     };
 
+    const userId = user?.id;
+    const userRole = user?.role;
+
     useEffect(() => {
         let cancelled = false;
-        if (user && (user.role === 'seller' || user.role === 'admin')) {
+        if (userId && (userRole === 'seller' || userRole === 'admin')) {
             apiRequest('/api/sellers/profile')
                 .then(res => {
                     if (!cancelled) setSellerApproved(res?.data?.approval_status === 'approved');
@@ -29,7 +32,7 @@ const Header = ({ theme, toggleTheme }) => {
             cancelled = true;
             setSellerApproved(false);
         };
-    }, [user]);
+    }, [userId, userRole]);
 
     useEffect(() => {
         if (!isMenuOpen) return undefined;

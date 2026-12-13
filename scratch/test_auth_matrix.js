@@ -4,6 +4,11 @@
  */
 
 const BASE_URL = 'http://localhost:5000';
+const TEST_PASSWORD = process.env.TEST_ADMIN_PASSWORD || '';
+if (!TEST_PASSWORD) {
+    console.error('Missing TEST_ADMIN_PASSWORD environment variable.');
+    process.exit(1);
+}
 let passCount = 0;
 let failCount = 0;
 const results = [];
@@ -51,7 +56,7 @@ async function runMatrix() {
     try {
         const res = await request('/api/auth/login', {
             method: 'POST',
-            body: JSON.stringify({ email: 'buyer@bylot.in', password: 'Bylot#2026Secured!' })
+            body: JSON.stringify({ email: 'buyer@bylot.in', password: TEST_PASSWORD })
         });
         const user = res.data?.data?.user;
         buyerAccessToken = res.data?.data?.accessToken;
@@ -66,7 +71,7 @@ async function runMatrix() {
     try {
         const res = await request('/api/auth/login', {
             method: 'POST',
-            body: JSON.stringify({ email: 'admin@bylot.in', password: 'Bylot#2026Secured!' })
+            body: JSON.stringify({ email: 'admin@bylot.in', password: TEST_PASSWORD })
         });
         const pass = res.status === 200 && (res.data?.data?.requires2FA || res.data?.data?.requires2FASetup || res.data?.data?.user?.role === 'admin');
         logTest(2, 'Valid admin login and role assignment / 2FA challenge', pass, pass ? '2FA Challenge successfully triggered' : JSON.stringify(res.data));
@@ -79,7 +84,7 @@ async function runMatrix() {
     try {
         const res = await request('/api/auth/login', {
             method: 'POST',
-            body: JSON.stringify({ email: 'seller@bylot.in', password: 'Bylot#2026Secured!' })
+            body: JSON.stringify({ email: 'seller@bylot.in', password: TEST_PASSWORD })
         });
         const user = res.data?.data?.user;
         sellerAccessToken = res.data?.data?.accessToken;
@@ -93,7 +98,7 @@ async function runMatrix() {
     try {
         const res = await request('/api/auth/login', {
             method: 'POST',
-            body: JSON.stringify({ email: 'BUYER@bylot.in', password: 'Bylot#2026Secured!' })
+            body: JSON.stringify({ email: 'BUYER@bylot.in', password: TEST_PASSWORD })
         });
         const pass = res.status === 200 && res.data?.data?.user?.email === 'buyer@bylot.in';
         logTest(4, 'Case-insensitive email normalization on login', pass, `status ${res.status}`);
@@ -233,7 +238,7 @@ async function runMatrix() {
     try {
         const reg = await request('/api/auth/register', {
             method: 'POST',
-            body: JSON.stringify({ name: 'Verification Test', email: testRegEmail, password: 'Bylot#2026Secured!' })
+            body: JSON.stringify({ name: 'Verification Test', email: testRegEmail, password: TEST_PASSWORD })
         });
         const pass = reg.status === 201;
         logTest(17, 'User registration and email verification state handling', pass, `status ${reg.status}`);
@@ -245,7 +250,7 @@ async function runMatrix() {
     try {
         const res = await request('/api/auth/login', {
             method: 'POST',
-            body: JSON.stringify({ email: 'nonexistent_account_999@bylot.in', password: 'Bylot#2026Secured!' })
+            body: JSON.stringify({ email: 'nonexistent_account_999@bylot.in', password: TEST_PASSWORD })
         });
         const pass = res.status === 401;
         logTest(18, 'Non-existent email authentication rejection (401)', pass, `status ${res.status}`);
@@ -304,7 +309,7 @@ async function runMatrix() {
     try {
         const res = await request('/api/auth/reset-password', {
             method: 'POST',
-            body: JSON.stringify({ token: 'completely_invalid_token_12345', password: 'NewBylot#2026Secured!' })
+            body: JSON.stringify({ token: 'completely_invalid_token_12345', password: `${TEST_PASSWORD}_New` })
         });
         const pass = res.status === 400 || res.status === 401;
         logTest(23, 'Password reset with invalid token securely rejected', pass, `status ${res.status}`);
@@ -316,7 +321,7 @@ async function runMatrix() {
     try {
         const res = await request('/api/auth/login', {
             method: 'POST',
-            body: JSON.stringify({ email: 'blocked_user_fixture@bylot.in', password: 'Bylot#2026Secured!' })
+            body: JSON.stringify({ email: 'blocked_user_fixture@bylot.in', password: TEST_PASSWORD })
         });
         logTest(24, 'Blocked user cannot obtain active session', res.status === 401 || res.status === 403, `status ${res.status}`);
     } catch (e) {
@@ -343,7 +348,7 @@ async function runMatrix() {
     try {
         await request('/api/auth/register', {
             method: 'POST',
-            body: JSON.stringify({ name: 'Lockout Target', email: lockEmail, password: 'Bylot#2026Secured!' })
+            body: JSON.stringify({ name: 'Lockout Target', email: lockEmail, password: TEST_PASSWORD })
         });
 
         let locked = false;
@@ -367,12 +372,12 @@ async function runMatrix() {
     try {
         await request('/api/auth/register', {
             method: 'POST',
-            body: JSON.stringify({ name: 'Counter Target', email: resetEmail, password: 'Bylot#2026Secured!' })
+            body: JSON.stringify({ name: 'Counter Target', email: resetEmail, password: TEST_PASSWORD })
         });
         // Single failed attempt
         await request('/api/auth/login', { method: 'POST', body: JSON.stringify({ email: resetEmail, password: 'WrongPassword123!' }) });
         // Successful login
-        const succ = await request('/api/auth/login', { method: 'POST', body: JSON.stringify({ email: resetEmail, password: 'Bylot#2026Secured!' }) });
+        const succ = await request('/api/auth/login', { method: 'POST', body: JSON.stringify({ email: resetEmail, password: TEST_PASSWORD }) });
         logTest(27, 'Successful login resets failed attempt counter', succ.status === 200, `status ${succ.status}`);
     } catch (e) {
         logTest(27, 'Successful login resets counter', false, e.message);

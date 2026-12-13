@@ -2,16 +2,10 @@ import React, { createContext, useContext, useState, useEffect } from 'react';
 import { GoogleOAuthProvider } from '@react-oauth/google';
 import { apiRequest } from '../api/backendApi';
 
-const isProductionHost = typeof window !== 'undefined' && 
-  (window.location.hostname === 'bylot.in' || window.location.hostname.endsWith('.bylot.in'));
-const DEFAULT_CLIENT_ID = isProductionHost 
-  ? '358858464400-6di0qk18deq2fejn7g3f830i2g5fr1nf.apps.googleusercontent.com' 
-  : '';
-
 function isValidClientId(id) {
   if (!id || typeof id !== 'string') return false;
   const trimmed = id.trim();
-  if (trimmed === '' || trimmed === 'your_google_oauth_client_id.apps.googleusercontent.com') return false;
+  if (trimmed === '' || trimmed === 'your_google_oauth_client_id.apps.googleusercontent.com' || trimmed.startsWith('REPLACE_ME')) return false;
   return trimmed.endsWith('.apps.googleusercontent.com');
 }
 
@@ -25,7 +19,7 @@ export function useGoogleAuth() {
 }
 
 export default function GoogleProvider({ children }) {
-  const initialId = (import.meta.env.VITE_GOOGLE_CLIENT_ID || DEFAULT_CLIENT_ID || '').trim();
+  const initialId = (import.meta.env.VITE_GOOGLE_CLIENT_ID || '').trim();
   const [clientId, setClientId] = useState(initialId);
 
   useEffect(() => {
@@ -36,18 +30,18 @@ export default function GoogleProvider({ children }) {
       .then((res) => {
         if (!mounted) return;
         const remoteId = (res?.data?.googleClientId || res?.googleClientId || '').trim();
-        if (isValidClientId(remoteId) && remoteId !== clientId) {
-          setClientId(remoteId);
+        if (isValidClientId(remoteId)) {
+          setClientId((prev) => (prev !== remoteId ? remoteId : prev));
         }
       })
-      .catch((_) => {
-        // Silently continue; local or env-based client ID remains active
+      .catch(() => {
+        // Silently continue; build-time VITE_GOOGLE_CLIENT_ID remains active if valid
       });
 
     return () => {
       mounted = false;
     };
-  }, [clientId]);
+  }, []);
 
   const effectiveId = isValidClientId(clientId) ? clientId : (isValidClientId(initialId) ? initialId : '');
   const isConfigured = Boolean(effectiveId);

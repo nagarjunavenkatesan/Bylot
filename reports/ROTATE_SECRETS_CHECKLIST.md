@@ -1,6 +1,10 @@
 # BYLOT — ROTATE SECRETS CHECKLIST (NAMES ONLY)
 
-> **CRITICAL NOTICE:** Local environment files (`backend/.env` and `bylot/.env`) were included in the workspace archive. Treat **every secret value** stored in those local files as compromised/exposed and rotate all of them before deploying to production. Do **not** delete your local `.env` copies if you need them for local development, and verify `git check-ignore -v backend/.env bylot/.env` remains active.
+> **CRITICAL NOTICE:**
+> 1. Local environment files (`backend/.env` and `bylot/.env`) contain development credentials that must **not** be reused in production (`DB_PASSWORD` is 4 chars, `MCP_AUTH_KEY` is <32 chars, `JWT_ACCESS_SECRET`/`JWT_REFRESH_SECRET` match dev defaults in `env.js`, and `ENCRYPTION_KEY` matches a test fallback).
+> 2. `ADMIN_PASSWORD` was previously exposed in Git-tracked files (`BYLOT_LOGIN_AUTH_AUDIT.md`, `scratch/test_auth_flows_detail.js`, `scratch/test_auth_matrix.js`). Although redacted in the current working tree, it remains in Git commit history until rotated in production and optionally purged via a separate owner-approved `git filter-repo` pass.
+> 3. Do **not** delete your local `.env` copies needed for local development; verify `git check-ignore -v backend/.env bylot/.env .env.production` remains active.
+> 4. **Encryption Key Caution:** Do **not** rotate `ENCRYPTION_KEY` or `REPORT_ENCRYPTION_KEY` on an existing database containing encrypted records (`admin_2fa` TOTP secrets, encrypted PII, or `.enc` report archives) until a key-migration / 2FA re-enrollment procedure is prepared and verified.
 
 ## Secrets Rotation Checklist
 
@@ -12,11 +16,11 @@ Generate fresh high-entropy values (minimum 32–64 random bytes via `openssl ra
 | `MYSQL_ROOT_PASSWORD` | MySQL container | Strong unique root password; never exposed externally. |
 | `JWT_ACCESS_SECRET` | Backend Auth | Minimum 32+ chars (64-char hex recommended); must differ from `JWT_REFRESH_SECRET`. |
 | `JWT_REFRESH_SECRET` | Backend Auth | Minimum 32+ chars (64-char hex recommended); rotating invalidates existing refresh sessions. |
-| `ENCRYPTION_KEY` | Backend PII / 2FA | Minimum 32+ chars; re-encrypt or re-enroll Admin 2FA secrets if changed after enrollment. |
-| `REPORT_ENCRYPTION_KEY` | Backend Admin Reports | Minimum 32+ chars; rotate cleanly on archive cycle. |
-| `MCP_AUTH_KEY` | Backend MCP Server | Minimum 32+ chars random bearer/API key. |
-| `ADMIN_PASSWORD` | Database Admin Account | Strong unique passphrase; rotate via DB update or admin account password reset + enforce TOTP 2FA. |
-| `GOOGLE_CLIENT_SECRET` | Google Cloud Console OAuth | Rotate in Google Cloud Console -> APIs & Services -> Credentials -> OAuth 2.0 Client. |
+| `ENCRYPTION_KEY` | Backend PII / 2FA | Minimum 32+ chars; **only rotate after planning re-encryption of existing DB rows / Admin 2FA re-enrollment** (existing local `.env` matches test string). |
+| `REPORT_ENCRYPTION_KEY` | Backend Admin Reports | Minimum 32+ chars; **retain decryption capability or re-encrypt existing `.enc` report archives before rotating**. |
+| `MCP_AUTH_KEY` | Backend MCP Server | Minimum 32+ chars random bearer/API key (existing local `.env` is <32 chars). |
+| `ADMIN_PASSWORD` | Database Admin Account | **CRITICAL ROTATION REQUIRED:** Previously exposed in Git history; rotate immediately and enforce TOTP 2FA. |
+| `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | Google Cloud Console OAuth | Configure explicit Web + Android client IDs (no hardcoded `docker-compose.yml` fallback); rotate `GOOGLE_CLIENT_SECRET` in Google Cloud Console. |
 | `SMTP_PASS` | Mail Provider (if configured) | Rotate SMTP app password / API token in provider dashboard. |
 
 ## Exact Rotation & Release Steps

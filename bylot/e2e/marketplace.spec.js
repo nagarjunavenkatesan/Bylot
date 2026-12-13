@@ -330,6 +330,13 @@ test.describe.serial('Bylot Marketplace End-to-End Flow', () => {
     await page.goto(`${parsedSellerVerify.pathname}${parsedSellerVerify.search}`, { waitUntil: 'domcontentloaded' });
     await expect(page.getByText(/successfully verified/i)).toBeVisible();
 
+    // Approve the registered seller's profile so authorized product listing can proceed
+    await dbPool.execute(
+      `INSERT INTO sellers (user_id, business_name, business_type, approval_status, status, country)
+       SELECT id, 'E2E Fresh Farm', 'mixed', 'approved', 'active', 'India' FROM users WHERE email = ?`,
+      [sellerEmail]
+    );
+
     await page.goto('/login', { waitUntil: 'domcontentloaded' });
     await page.fill('#email', sellerEmail);
     await page.fill('#password', sellerPassword);

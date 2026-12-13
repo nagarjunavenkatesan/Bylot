@@ -93,6 +93,11 @@ const SellerOrders = () => {
       return;
     }
     (async () => {
+      if (user.role !== 'seller' && user.role !== 'admin') {
+        setSellerApproved(false);
+        setLoading(false);
+        return;
+      }
       const ok = await loadSeller();
       if (ok || user.role === 'admin') {
         await loadOrders(1);

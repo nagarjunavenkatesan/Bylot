@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { memo, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import Card from './Card';
 import { FaTrash, FaEdit, FaFlag } from 'react-icons/fa';
@@ -29,6 +29,9 @@ const ProductCard = ({ product, isOwner, onDelete, isAdmin, onAdminDelete, topHe
     const [reporting, setReporting]             = useState(false);
     const [reported, setReported]               = useState(false);
 
+    const pricing = useMemo(() => (product ? getProductPricing(product) : { hasSavings: false }), [product]);
+    const expiryDetails = useMemo(() => (product ? formatCardExpiry(product) : null), [product]);
+
     if (!product) return null;
 
     const handleReport = async (e) => {
@@ -56,9 +59,6 @@ const ProductCard = ({ product, isOwner, onDelete, isAdmin, onAdminDelete, topHe
             setReporting(false);
         }
     };
-
-    const pricing = getProductPricing(product);
-    const expiryDetails = formatCardExpiry(product);
 
     const distNum = product.distance != null ? Number(product.distance) : null;
     const hasValidDistance = distNum != null && !isNaN(distNum);
@@ -94,11 +94,17 @@ const ProductCard = ({ product, isOwner, onDelete, isAdmin, onAdminDelete, topHe
                         loading="lazy"
                         decoding="async"
                         onError={e => {
-                            if (e.target.src.includes('_thumb.webp')) {
-                                e.target.src = product.image;
+                            const img = e.currentTarget;
+                            const step = img.dataset.fallbackStep || '0';
+                            if (step === '0' && img.src.includes('_thumb.webp') && product.image) {
+                                img.dataset.fallbackStep = '1';
+                                img.src = product.image;
+                            } else if (step !== '2') {
+                                img.dataset.fallbackStep = '2';
+                                img.src = 'https://images.unsplash.com/photo-1542838132-92c53300491e?auto=format&fit=crop&w=600&q=80';
                             } else {
-                                e.target.onerror = null;
-                                e.target.src = 'https://images.unsplash.com/photo-1542838132-92c53300491e?auto=format&fit=crop&w=600&q=80';
+                                img.onerror = null;
+                                img.src = 'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" width="300" height="225" viewBox="0 0 300 225"%3E%3Crect width="300" height="225" fill="%23eef2ff"/%3E%3Ctext x="50%25" y="50%25" dominant-baseline="middle" text-anchor="middle" fill="%234f46e5" font-family="sans-serif" font-size="14"%3EBylot Deal%3C/text%3E%3C/svg%3E';
                             }
                         }}
                     />
@@ -404,4 +410,4 @@ const ProductCard = ({ product, isOwner, onDelete, isAdmin, onAdminDelete, topHe
     );
 };
 
-export default ProductCard;
+export default memo(ProductCard);

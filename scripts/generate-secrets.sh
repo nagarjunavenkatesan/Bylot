@@ -52,8 +52,8 @@ ENCRYPTION_KEY=${ENCRYPTION_KEY}
 REPORT_ENCRYPTION_KEY=${REPORT_ENCRYPTION_KEY}
 MCP_AUTH_KEY=${MCP_AUTH_KEY}
 
-# Replace placeholder admin password usage after initial admin setup and enable 2FA
-ADMIN_BOOTSTRAP_PASSWORD=${ADMIN_PASSWORD}
+# Set ADMIN_PASSWORD for bootstrap seeding and rotate immediately after enabling 2FA
+ADMIN_PASSWORD=${ADMIN_PASSWORD}
 
 # Fill these externally from your provider dashboards before booting:
 GOOGLE_CLIENT_ID=
@@ -70,5 +70,5 @@ chmod 600 "${OUT_FILE}"
 
 echo "Wrote production secrets file with mode 600: ${OUT_FILE}"
 echo "Generated secret variable names (values not printed):"
-echo "  DB_PASSWORD, MYSQL_ROOT_PASSWORD, ADMIN_BOOTSTRAP_PASSWORD (24-char random)"
+echo "  DB_PASSWORD, MYSQL_ROOT_PASSWORD, ADMIN_PASSWORD (24-char random)"
 echo "  JWT_ACCESS_SECRET, JWT_REFRESH_SECRET, SESSION_SECRET, ENCRYPTION_KEY, REPORT_ENCRYPTION_KEY, MCP_AUTH_KEY (openssl rand -hex 32)"

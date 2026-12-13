@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useMemo } from 'react';
 
 const LocationContext = createContext(null);
 
@@ -147,15 +147,17 @@ export const LocationProvider = ({ children }) => {
         }
     }, []);
 
+    const value = useMemo(() => ({
+        coords: locationState.coords,
+        status: locationState.status,
+        loading: locationState.loading,
+        cityName: locationState.cityName,
+        requestLocation,
+        setManualLocation
+    }), [locationState.coords, locationState.status, locationState.loading, locationState.cityName, requestLocation, setManualLocation]);
+
     return (
-        <LocationContext.Provider value={{
-            coords: locationState.coords,
-            status: locationState.status,
-            loading: locationState.loading,
-            cityName: locationState.cityName,
-            requestLocation,
-            setManualLocation
-        }}>
+        <LocationContext.Provider value={value}>
             {children}
         </LocationContext.Provider>
     );

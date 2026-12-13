@@ -23,7 +23,7 @@ Bylot utilizes an enterprise-grade, dual-token stateless/stateful authentication
 - **Customer / Buyer:** `buyer@bylot.in` (`role: 'customer'`)
 - **Seller:** `seller@bylot.in` (`role: 'seller'`)
 - **Admin:** `admin@bylot.in` (`role: 'admin'`)
-- **Admin Password Standard:** Minimum 10 chars, uppercase, lowercase, numbers, symbols, no generic patterns. Current verified test password: `Bylot#2026Secured!`.
+- **Admin Password Standard:** Minimum 10 chars, uppercase, lowercase, numbers, symbols, no generic patterns. Verified test password supplied via `process.env.TEST_ADMIN_PASSWORD` (`<REDACTED>`).
 
 ---
 

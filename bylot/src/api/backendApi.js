@@ -4,11 +4,11 @@
 const DEFAULT_BACKEND_URL = '';
 
 export const API_BASE_URL = (
-    import.meta.env.VITE_API_BASE_URL ||
+    import.meta.env?.VITE_API_BASE_URL ||
     DEFAULT_BACKEND_URL
 ).replace(/\/$/, '').replace(/\/api$/, '');
 
-export const IS_DEMO_MODE = import.meta.env.VITE_DEMO_MODE === 'true';
+export const IS_DEMO_MODE = import.meta.env?.VITE_DEMO_MODE === 'true';
 
 // Sample fallback mock products for explicit demo/mock mode
 export const SAMPLE_PRODUCTS = [
@@ -188,7 +188,7 @@ function onRefreshed(newToken) {
     refreshSubscribers = [];
 }
 
-const DEFAULT_REQUEST_TIMEOUT_MS = Number(import.meta.env?.VITE_API_TIMEOUT_MS || 15000);
+const DEFAULT_REQUEST_TIMEOUT_MS = Number(import.meta.env?.VITE_API_TIMEOUT_MS || 8000);
 
 async function fetchWithTimeout(url, options = {}, timeoutMs = DEFAULT_REQUEST_TIMEOUT_MS) {
     const controller = new AbortController();
@@ -216,6 +216,16 @@ async function fetchWithTimeout(url, options = {}, timeoutMs = DEFAULT_REQUEST_T
             const timeoutErr = new Error('Request timed out. Please check your connection and try again.');
             timeoutErr.code = 'ETIMEDOUT';
             throw timeoutErr;
+        }
+        if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+            const offlineErr = new Error('You appear to be offline. Please check your internet connection and try again.');
+            offlineErr.code = 'ENETUNREACH';
+            throw offlineErr;
+        }
+        if (err?.name === 'TypeError') {
+            const networkErr = new Error('Unable to reach Bylot right now. Please check your connection and try again.');
+            networkErr.code = 'ENETUNREACH';
+            throw networkErr;
         }
         throw err;
     } finally {
@@ -254,8 +264,18 @@ export async function silentRefresh() {
     }
 }
 
-// ---------- core request helper ----------
-export async function apiRequest(path, options = {}, isRetry = false) {
+function extractFilenameFromDisposition(disposition) {
+    if (!disposition || typeof disposition !== 'string') return null;
+    const utf8Match = disposition.match(/filename\*=UTF-8''([^;\n]+)/i);
+    if (utf8Match?.[1]) {
+        try { return decodeURIComponent(utf8Match[1].trim().replace(/^["']|["']$/g, '')); } catch { /* ignore */ }
+    }
+    const simpleMatch = disposition.match(/filename="?([^";\n]+)"?/i);
+    return simpleMatch?.[1] ? simpleMatch[1].trim() : null;
+}
+
+// ---------- core fetch helper (JSON + binary downloads share 401 refresh & CSRF) ----------
+async function rawApiFetch(path, options = {}, isRetry = false) {
     const normalizedPath = path.startsWith('/') ? path : `/${path}`;
     const requestUrl = `${API_BASE_URL}${normalizedPath}`;
     const { timeoutMs, ...fetchOptions } = options;
@@ -277,37 +297,52 @@ export async function apiRequest(path, options = {}, isRetry = false) {
         headers,
     }, timeoutMs || DEFAULT_REQUEST_TIMEOUT_MS);
 
-    // Handle 401 session expiry with automatic refresh token rotation and request retry
-    const isAuthEndpoint = normalizedPath.includes('/auth/login') ||
-                           normalizedPath.includes('/auth/register') ||
-                           normalizedPath.includes('/auth/refresh-token');
+    // Handle 401 session expiry with single-flight automatic refresh token rotation & retry
+    const isAuthEndpoint =
+        normalizedPath.includes('/auth/login') ||
+        normalizedPath.includes('/auth/register') ||
+        normalizedPath.includes('/auth/google-login') ||
+        normalizedPath.includes('/auth/refresh-token') ||
+        normalizedPath.includes('/auth/2fa/') ||
+        normalizedPath.includes('/admin/login') ||
+        normalizedPath.includes('/admin/2fa/verify-') ||
+        normalizedPath === '/api/login' ||
+        normalizedPath === '/api/register' ||
+        normalizedPath === '/api/v1/login' ||
+        normalizedPath === '/api/v1/register';
 
     if (response.status === 401 && !isRetry && !isAuthEndpoint) {
         if (!isRefreshing) {
             isRefreshing = true;
             try {
                 const refreshedUser = await silentRefresh();
-                isRefreshing = false;
                 if (refreshedUser && inMemoryAccessToken) {
+                    isRefreshing = false;
                     onRefreshed(inMemoryAccessToken);
-                    return apiRequest(path, options, true);
-                } else {
-                    onRefreshed(null);
+                    return rawApiFetch(path, options, true);
+                }
+                isRefreshing = false;
+                onRefreshed(null);
+                if (typeof window !== 'undefined') {
                     window.dispatchEvent(new CustomEvent('auth:expired'));
                 }
             } catch (err) {
                 isRefreshing = false;
                 onRefreshed(null);
-                window.dispatchEvent(new CustomEvent('auth:expired'));
+                if (typeof window !== 'undefined') {
+                    window.dispatchEvent(new CustomEvent('auth:expired'));
+                }
                 throw err;
             }
         } else {
             return new Promise((resolve, reject) => {
                 subscribeTokenRefresh((newToken) => {
                     if (newToken) {
-                        resolve(apiRequest(path, options, true));
+                        resolve(rawApiFetch(path, options, true));
                     } else {
-                        reject(new Error('Session expired. Please log in again.'));
+                        const expiredErr = new Error('Session expired. Please log in again.');
+                        expiredErr.status = 401;
+                        reject(expiredErr);
                     }
                 });
             });
@@ -319,15 +354,43 @@ export async function apiRequest(path, options = {}, isRetry = false) {
         try {
             const errorBody = await response.json();
             message = errorBody.message || message;
-            if (Array.isArray(errorBody.details) && errorBody.details.length > 0) {
-                const detailMsgs = errorBody.details.map(d => (d.field ? `${d.field}: ${d.message}` : d.message)).join(' | ');
+            const list = Array.isArray(errorBody.errors)
+                ? errorBody.errors
+                : (Array.isArray(errorBody.details) ? errorBody.details : null);
+            if (list && list.length > 0) {
+                const detailMsgs = list.map(d => (d.field ? `${d.field}: ${d.message}` : d.message)).join(' | ');
                 message = `${message} — ${detailMsgs}`;
             }
         } catch { /* keep http status message */ }
-        throw new Error(message);
+        const httpErr = new Error(message);
+        httpErr.status = response.status;
+        throw httpErr;
     }
 
+    return response;
+}
+
+// ---------- core JSON request helper ----------
+export async function apiRequest(path, options = {}, isRetry = false) {
+    const response = await rawApiFetch(path, options, isRetry);
+    if (response.status === 204) return null;
     return response.json();
+}
+
+// ---------- binary download helper (ZIP, PDF, CSV reports with auth + refresh) ----------
+export async function apiDownloadBlob(path, options = {}) {
+    const response = await rawApiFetch(path, {
+        timeoutMs: options.timeoutMs || 30000,
+        ...options,
+        headers: {
+            Accept: '*/*',
+            ...options.headers,
+        },
+    });
+    const blob = await response.blob();
+    const contentType = response.headers?.get?.('content-type') || '';
+    const filename = extractFilenameFromDisposition(response.headers?.get?.('content-disposition'));
+    return { blob, filename, contentType, response };
 }
 
 // ---------- image URL resolver ----------
@@ -464,12 +527,26 @@ export function normalizeProduct(product) {
     };
 }
 
-// ---------- high-performance memory cache ----------
+// ---------- high-performance memory cache & request coalescing ----------
 const apiCache = new Map();
+const inFlightRequests = new Map();
 const CACHE_TTL_MS = 45 * 1000; // 45s TTL for snappy navigation
 
 export function clearApiCache() {
     apiCache.clear();
+}
+
+function coalesceRequest(key, asyncFn) {
+    if (inFlightRequests.has(key)) {
+        return inFlightRequests.get(key);
+    }
+    const promise = Promise.resolve()
+        .then(asyncFn)
+        .finally(() => {
+            inFlightRequests.delete(key);
+        });
+    inFlightRequests.set(key, promise);
+    return promise;
 }
 
 function getCached(key) {
@@ -503,28 +580,28 @@ export async function fetchProducts(params = {}) {
     const cached = getCached(cacheKey);
     if (cached) return cached;
 
-    try {
-        const response = await apiRequest(`/api/products${query ? `?${query}` : ''}`);
-        const data = response?.data ?? response;
-        if (Array.isArray(data)) {
-            const normalized = data.map(normalizeProduct).filter(Boolean);
-            setCached(cacheKey, normalized);
-            return normalized;
+    return coalesceRequest(cacheKey, async () => {
+        try {
+            const response = await apiRequest(`/api/products${query ? `?${query}` : ''}`);
+            const data = response?.data ?? response;
+            if (Array.isArray(data)) {
+                const normalized = data.map(normalizeProduct).filter(Boolean);
+                setCached(cacheKey, normalized);
+                return normalized;
+            }
+        } catch (err) {
+            if (IS_DEMO_MODE) {
+                console.warn('Backend API request failed, using sample product dataset fallback (demo mode):', err.message);
+                return SAMPLE_PRODUCTS.map(normalizeProduct).filter(Boolean);
+            }
+            throw err;
         }
-    } catch (err) {
-        if (IS_DEMO_MODE) {
-            console.warn('Backend API request failed, using sample product dataset fallback (demo mode):', err.message);
-            const fallback = SAMPLE_PRODUCTS.map(normalizeProduct).filter(Boolean);
-            return fallback;
-        }
-        // In production, do not mask real errors with fake products
-        throw err;
-    }
 
-    if (IS_DEMO_MODE) {
-        return SAMPLE_PRODUCTS.map(normalizeProduct).filter(Boolean);
-    }
-    return [];
+        if (IS_DEMO_MODE) {
+            return SAMPLE_PRODUCTS.map(normalizeProduct).filter(Boolean);
+        }
+        return [];
+    });
 }
 
 export async function fetchNearbyProducts(lat, lng, radius = 10) {
@@ -532,29 +609,31 @@ export async function fetchNearbyProducts(lat, lng, radius = 10) {
     const cached = getCached(cacheKey);
     if (cached) return cached;
 
-    try {
-        const params = new URLSearchParams({
-            latitude: lat,
-            longitude: lng,
-            radiusKm: radius,
-        });
+    return coalesceRequest(cacheKey, async () => {
+        try {
+            const params = new URLSearchParams({
+                latitude: lat,
+                longitude: lng,
+                radiusKm: radius,
+            });
 
-        const response = await apiRequest(`/api/products/nearby?${params}`);
-        const data = response?.data ?? response;
-        if (Array.isArray(data) && data.length > 0) {
-            const normalized = data.map(normalizeProduct).filter(Boolean);
-            setCached(cacheKey, normalized);
-            return normalized;
+            const response = await apiRequest(`/api/products/nearby?${params}`);
+            const data = response?.data ?? response;
+            if (Array.isArray(data) && data.length > 0) {
+                const normalized = data.map(normalizeProduct).filter(Boolean);
+                setCached(cacheKey, normalized);
+                return normalized;
+            }
+        } catch (err) {
+            if (IS_DEMO_MODE) {
+                console.warn('Nearby products request failed, calculating fallback distances (demo mode):', err.message);
+                return fetchProducts({ latitude: lat, longitude: lng });
+            }
+            throw err;
         }
-    } catch (err) {
-        if (IS_DEMO_MODE) {
-            console.warn('Nearby products request failed, calculating fallback distances (demo mode):', err.message);
-            return fetchProducts({ latitude: lat, longitude: lng });
-        }
-        throw err;
-    }
 
-    return fetchProducts({ latitude: lat, longitude: lng });
+        return fetchProducts({ latitude: lat, longitude: lng });
+    });
 }
 
 export async function fetchProductById(id) {
@@ -562,24 +641,26 @@ export async function fetchProductById(id) {
     const cached = getCached(cacheKey);
     if (cached) return cached;
 
-    try {
-        const response = await apiRequest(`/api/products/${id}`);
-        const product = response?.data ?? response;
-        if (product && product.id) {
-            const normalized = normalizeProduct(product);
-            setCached(cacheKey, normalized);
-            return normalized;
+    return coalesceRequest(cacheKey, async () => {
+        try {
+            const response = await apiRequest(`/api/products/${id}`);
+            const product = response?.data ?? response;
+            if (product && product.id) {
+                const normalized = normalizeProduct(product);
+                setCached(cacheKey, normalized);
+                return normalized;
+            }
+        } catch (err) {
+            if (IS_DEMO_MODE) {
+                console.warn(`Product ID ${id} request failed, looking up fallback:`, err.message);
+                const found = SAMPLE_PRODUCTS.find(p => String(p.id) === String(id));
+                return normalizeProduct(found || SAMPLE_PRODUCTS[0]);
+            }
+            throw err;
         }
-    } catch (err) {
-        if (IS_DEMO_MODE) {
-            console.warn(`Product ID ${id} request failed, looking up fallback:`, err.message);
-            const found = SAMPLE_PRODUCTS.find(p => String(p.id) === String(id));
-            return normalizeProduct(found || SAMPLE_PRODUCTS[0]);
-        }
-        throw err;
-    }
 
-    throw new Error('Product not found');
+        throw new Error('Product not found');
+    });
 }
 
 // ---------- admin ----------

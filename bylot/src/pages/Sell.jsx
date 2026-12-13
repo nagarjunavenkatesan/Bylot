@@ -4,7 +4,7 @@ import { FaCamera, FaFolderOpen, FaTimes, FaMapMarkerAlt, FaStore } from 'react-
 import PageTransition from '../components/PageTransition';
 import SEOHead from '../components/SEOHead';
 import { pageSEO } from '../utils/seo';
-import { apiRequest, API_BASE_URL } from '../api/backendApi';
+import { apiRequest } from '../api/backendApi';
 import { useAuth } from '../context/AuthContext';
 import '../styles/Sell.css';
 
@@ -70,10 +70,9 @@ export default function Sell() {
     const [districtsList, setDistrictsList] = useState(DISTRICTS);
 
     useEffect(() => {
-        fetch(`${API_BASE_URL}/api/locations/states`)
-            .then(r => r.json())
+        apiRequest('/api/locations/states')
             .then(data => {
-                if (data.success && data.data?.regions) {
+                if (data?.success && data.data?.regions) {
                     setStatesList(data.data.regions);
                 }
             })
@@ -86,9 +85,8 @@ export default function Sell() {
         const found = statesList.find(s => s.name === selectedState);
         const code = found?.code || selectedState;
         try {
-            const res = await fetch(`${API_BASE_URL}/api/locations/states/${encodeURIComponent(code)}/districts`);
-            const data = await res.json();
-            if (data.success && data.data?.districts?.length > 0) {
+            const data = await apiRequest(`/api/locations/states/${encodeURIComponent(code)}/districts`);
+            if (data?.success && data.data?.districts?.length > 0) {
                 setDistrictsList(data.data.districts);
                 set('district', data.data.districts[0]);
             }

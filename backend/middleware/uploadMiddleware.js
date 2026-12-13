@@ -157,18 +157,43 @@ function recordUploadUsage(userId, byteLength) {
   }
 }
 
+function getThumbUrlOrPath(fileUrlOrPath) {
+  if (!fileUrlOrPath || typeof fileUrlOrPath !== "string") return null;
+  if (/_thumb\.webp$/i.test(fileUrlOrPath)) return fileUrlOrPath;
+  if (/\.webp$/i.test(fileUrlOrPath)) {
+    return fileUrlOrPath.replace(/\.webp$/i, "_thumb.webp");
+  }
+  return null;
+}
+
+function resolveSafeUploadPath(fileUrlOrPath) {
+  if (!fileUrlOrPath || typeof fileUrlOrPath !== "string") return null;
+  const resolvedRoot = path.resolve(uploadRoot);
+  const candidate = fileUrlOrPath.startsWith("/uploads/")
+    ? path.resolve(resolvedRoot, fileUrlOrPath.slice("/uploads/".length))
+    : path.resolve(fileUrlOrPath);
+  if (!candidate.startsWith(resolvedRoot + path.sep)) {
+    return null;
+  }
+  return candidate;
+}
+
 function deleteUploadedFile(fileUrlOrPath) {
-  if (!fileUrlOrPath || typeof fileUrlOrPath !== "string") return;
   try {
-    let cleanPath = fileUrlOrPath;
-    if (cleanPath.startsWith("/uploads/")) {
-      cleanPath = path.join(uploadRoot, cleanPath.replace("/uploads/", ""));
-    }
-    if (fs.existsSync(cleanPath)) {
+    const cleanPath = resolveSafeUploadPath(fileUrlOrPath);
+    if (cleanPath && fs.existsSync(cleanPath)) {
       fs.unlinkSync(cleanPath);
     }
   } catch {
     // Non-blocking cleanup
+  }
+}
+
+function deleteUploadedImagePair(fileUrlOrPath) {
+  deleteUploadedFile(fileUrlOrPath);
+  const thumb = getThumbUrlOrPath(fileUrlOrPath);
+  if (thumb && thumb !== fileUrlOrPath) {
+    deleteUploadedFile(thumb);
   }
 }
 
@@ -183,6 +208,8 @@ module.exports = {
   checkUploadQuota,
   userUploadQuotas,
   deleteUploadedFile,
+  deleteUploadedImagePair,
+  getThumbUrlOrPath,
   publicFileUrl
 };
 

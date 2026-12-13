@@ -43,7 +43,7 @@ function setRefreshTokenCookie(res, refreshToken) {
     httpOnly: true,
     secure: isProd || env.cookieSameSite === "none",
     sameSite: env.cookieSameSite,
-    path: "/api/auth",
+    path: "/api",
     maxAge: 30 * 24 * 60 * 60 * 1000
   };
   if (env.cookieDomain) {
@@ -54,16 +54,16 @@ function setRefreshTokenCookie(res, refreshToken) {
 
 function clearRefreshTokenCookie(res) {
   const isProd = env.nodeEnv === "production";
-  const cookieOpts = {
+  const baseOpts = {
     httpOnly: true,
     secure: isProd || env.cookieSameSite === "none",
-    sameSite: env.cookieSameSite,
-    path: "/api/auth"
+    sameSite: env.cookieSameSite
   };
   if (env.cookieDomain) {
-    cookieOpts.domain = env.cookieDomain;
+    baseOpts.domain = env.cookieDomain;
   }
-  res.clearCookie("refreshToken", cookieOpts);
+  res.clearCookie("refreshToken", { ...baseOpts, path: "/api" });
+  res.clearCookie("refreshToken", { ...baseOpts, path: "/api/auth" });
 }
 
 async function issueTokens(user, req, res, existingFamilyId = null) {
@@ -270,34 +270,50 @@ const googleLogin = asyncHandler(async (req, res) => {
   }
 
   if (!user) {
-    user = await createUser({
-      name: googleUser.name,
-      email,
-      googleId: googleUser.googleId,
-      profileImage: googleUser.picture,
-      emailVerified: true
-    });
-  } else {
-    if (user.status !== "active") {
-      throw new AppError("Your account is not active. Please contact support.", 401);
+    try {
+      user = await createUser({
+        name: googleUser.name,
+        email,
+        googleId: googleUser.googleId,
+        profileImage: googleUser.picture,
+        emailVerified: true
+      });
+    } catch (err) {
+      if (err && err.code === "ER_DUP_ENTRY") {
+        user = (await findUserByGoogleId(googleUser.googleId)) || (await findUserByEmail(email));
+      } else {
+        throw err;
+      }
     }
-
-    // Mitigation for pre-hijack attack: If an unverified account existed with a password set by someone else,
-    // clear the password hash upon linking verified Google login
-    const hadUnverifiedPassword = !user.email_verified_at && user.password_hash;
-
-    await pool.execute(
-      `UPDATE users 
-       SET google_id = COALESCE(google_id, ?),
-           email_verified_at = COALESCE(email_verified_at, CURRENT_TIMESTAMP),
-           password_hash = CASE WHEN ? = 1 THEN NULL ELSE password_hash END,
-           last_login_at = CURRENT_TIMESTAMP 
-       WHERE id = ?`,
-      [googleUser.googleId, hadUnverifiedPassword ? 1 : 0, user.id]
-    );
-
-    user = await findUserById(user.id);
   }
+
+  if (!user) {
+    throw new AppError("Unable to complete Google sign-in", 500);
+  }
+
+  if (user.google_id && user.google_id !== googleUser.googleId) {
+    throw new AppError("This email is already linked to a different Google account.", 409);
+  }
+
+  if (user.status !== "active") {
+    throw new AppError("Your account is not active. Please contact support.", 401);
+  }
+
+  // Mitigation for pre-hijack attack: If an unverified account existed with a password set by someone else,
+  // clear the password hash upon linking verified Google login
+  const hadUnverifiedPassword = !user.email_verified_at && user.password_hash;
+
+  await pool.execute(
+    `UPDATE users 
+     SET google_id = COALESCE(google_id, ?),
+         email_verified_at = COALESCE(email_verified_at, CURRENT_TIMESTAMP),
+         password_hash = CASE WHEN ? = 1 THEN NULL ELSE password_hash END,
+         last_login_at = CURRENT_TIMESTAMP 
+     WHERE id = ?`,
+    [googleUser.googleId, hadUnverifiedPassword ? 1 : 0, user.id]
+  );
+
+  user = await findUserById(user.id);
 
   // Mandatory 2FA for Administrator accounts logging in via Google OAuth
   if (user.role === "admin") {
