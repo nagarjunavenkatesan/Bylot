@@ -61,10 +61,11 @@ const getDistricts = asyncHandler(async (req, res) => {
  * GET /api/locations/verify?state=...
  */
 const verifyLocation = asyncHandler(async (req, res) => {
-  const stateInput = req.query.state || req.body?.state;
-  if (!stateInput) {
+  const rawInput = req.query.state;
+  if (!rawInput || typeof rawInput !== "string" || !rawInput.trim()) {
     throw new AppError("Missing state parameter for verification", 400);
   }
+  const stateInput = rawInput.trim().slice(0, 100);
 
   const isValid = isValidStateOrUT(stateInput);
   if (!isValid) {

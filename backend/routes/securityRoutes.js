@@ -1,6 +1,8 @@
 const express = require("express");
+const { body, query } = require("express-validator");
 const router = express.Router();
 const { authenticate, authorize } = require("../middleware/authMiddleware");
+const validate = require("../middleware/validateMiddleware");
 const auditLogger = require("../security/auditLogger");
 const accountLockout = require("../security/accountLockout");
 const tokenBlacklist = require("../security/tokenBlacklist");
@@ -34,41 +36,59 @@ router.get("/status", (req, res) => {
 });
 
 // GET /api/security/events - Fetch recent security events
-router.get("/events", (req, res) => {
-  const limit = Math.min(Math.max(1, Number(req.query.limit || 50)), 200);
-  const filterType = req.query.type || null;
-  const minSeverity = req.query.severity || null;
+router.get(
+  "/events",
+  [
+    query("limit").optional().isInt({ min: 1, max: 200 }),
+    query("type").optional().trim().isLength({ max: 64 }).matches(/^[A-Z0-9_]+$/i),
+    query("severity").optional().isIn(["INFO", "MEDIUM", "HIGH", "CRITICAL"])
+  ],
+  validate,
+  (req, res) => {
+    const limit = Math.min(Math.max(1, Number(req.query.limit || 50)), 200);
+    const filterType = req.query.type || null;
+    const minSeverity = req.query.severity || null;
 
-  const logs = auditLogger.getRecentLogs(limit, filterType, minSeverity);
-  res.json({
-    success: true,
-    data: {
-      count: logs.length,
-      logs
-    }
-  });
-});
+    const logs = auditLogger.getRecentLogs(limit, filterType, minSeverity);
+    res.json({
+      success: true,
+      data: {
+        count: logs.length,
+        logs
+      }
+    });
+  }
+);
 
 // POST /api/security/clear-lockout - Manually unlock an identity (by email or IP)
-router.post("/clear-lockout", (req, res) => {
-  const { identifier, email, ip } = req.body;
-  const targetEmail = identifier || email;
-  const targetIp = ip;
+router.post(
+  "/clear-lockout",
+  [
+    body("identifier").optional({ nullable: true }).isEmail().normalizeEmail(),
+    body("email").optional({ nullable: true }).isEmail().normalizeEmail(),
+    body("ip").optional({ nullable: true }).isIP()
+  ],
+  validate,
+  (req, res) => {
+    const { identifier, email, ip } = req.body;
+    const targetEmail = (identifier || email || "").replace(/[\r\n]+/g, "").trim();
+    const targetIp = (ip || "").replace(/[\r\n]+/g, "").trim();
 
-  if (!targetEmail && !targetIp) {
-    return res.status(400).json({ success: false, message: "Email or IP address is required." });
+    if (!targetEmail && !targetIp) {
+      return res.status(400).json({ success: false, message: "Email or IP address is required." });
+    }
+
+    accountLockout.clearLockout(targetEmail, targetIp);
+    auditLogger.logEvent("ADMIN_ACTION", req, {
+      severity: "INFO",
+      details: `Admin unlocked identity: email=${targetEmail || "none"}, ip=${targetIp || "none"}`
+    });
+
+    res.json({
+      success: true,
+      message: `Lockout cleared for ${targetEmail || targetIp}.`
+    });
   }
-
-  accountLockout.clearLockout(targetEmail || "", targetIp || "");
-  auditLogger.logEvent("ADMIN_ACTION", req, {
-    severity: "INFO",
-    details: `Admin unlocked identity: email=${targetEmail || "none"}, ip=${targetIp || "none"}`
-  });
-
-  res.json({
-    success: true,
-    message: `Lockout cleared for ${targetEmail || targetIp}.`
-  });
-});
+);
 
 module.exports = router;

@@ -86,12 +86,20 @@ router.post("/tools/:toolName", async (req, res) => {
 
       case "bylot_security_action": {
         if (args.action === "clear_lockout") {
-          const email = args.email || args.identifier;
-          const ip = args.ip;
+          const email = typeof (args.email || args.identifier) === "string"
+            ? (args.email || args.identifier).replace(/[\r\n]+/g, "").trim().slice(0, 254)
+            : "";
+          const ip = typeof args.ip === "string"
+            ? args.ip.replace(/[\r\n]+/g, "").trim().slice(0, 64)
+            : "";
           if (!email && !ip) {
             return res.status(400).json({ success: false, message: "Email or IP required." });
           }
-          accountLockout.clearLockout(email || "", ip || "");
+          accountLockout.clearLockout(email, ip);
+          auditLogger.logEvent("ADMIN_ACTION", req, {
+            severity: "INFO",
+            details: `MCP unlocked identity: email=${email || "none"}, ip=${ip || "none"}`
+          });
           return res.json({ success: true, message: `Lockout cleared for ${email || ip}` });
         }
         return res.status(400).json({ success: false, message: "Invalid action." });

@@ -6,6 +6,7 @@ const { upload, processUploadedImage, checkUploadQuota } = require("../middlewar
 const { uploadLimiter } = require("../middleware/rateLimitMiddleware");
 const validators = require("../validators/productValidators");
 const sellerValidators = require("../validators/sellerValidators");
+const orderValidators = require("../validators/orderValidators");
 const orderController = require("../controllers/orderController");
 
 const router = express.Router();
@@ -19,14 +20,14 @@ router.post("/uploads/product-image", authorize("seller", "admin"), uploadLimite
 
 // Product management
 router.get("/dashboard", authorize("seller", "admin"), controller.sellerDashboard);
-router.get("/products", controller.listSellerProducts);
+router.get("/products", authorize("seller", "admin"), controller.listSellerProducts);
 router.post("/products", authorize("seller", "admin"), uploadLimiter, checkUploadQuota, upload.single("image"), processUploadedImage, validators.createProduct, validate, controller.addProduct);
 router.put("/products/:id", authorize("seller", "admin"), uploadLimiter, checkUploadQuota, upload.single("image"), processUploadedImage, validators.productId, validators.updateProduct, validate, controller.editProduct);
 router.delete("/products/:id", authorize("seller", "admin"), validators.productId, validate, controller.deleteProduct);
 
 // Order management for sellers
 router.get("/orders", authorize("seller", "admin"), orderController.getSellerOrders);
-router.patch("/orders/:id/status", authorize("seller", "admin"), orderController.updateSellerOrderStatus);
-router.put("/orders/:id/status", authorize("seller", "admin"), orderController.updateSellerOrderStatus);
+router.patch("/orders/:id/status", authorize("seller", "admin"), orderValidators.updateSellerOrderStatus, validate, orderController.updateSellerOrderStatus);
+router.put("/orders/:id/status", authorize("seller", "admin"), orderValidators.updateSellerOrderStatus, validate, orderController.updateSellerOrderStatus);
 
 module.exports = router;

@@ -55,16 +55,17 @@ const createOrder = asyncHandler(async (req, res) => {
     const mergedItems = Array.from(mergedMap.values());
     const productIds = mergedItems.map((item) => item.productId);
 
-    // Verify products belong to seller, and require: product active, seller approved, seller active, and seller user active
+    // Verify products belong to seller, and require: product active & non-expired, seller approved & active, and seller user active
     const placeholders = productIds.map(() => "?").join(",");
     const [products] = await connection.execute(
-      `SELECT p.id, p.seller_id, p.name, p.selling_price, p.stock_quantity
+      `SELECT p.id, p.seller_id, s.user_id AS seller_user_id, p.name, p.selling_price, p.stock_quantity
        FROM products p
        JOIN sellers s ON s.id = p.seller_id
        JOIN users u ON u.id = s.user_id
        WHERE p.id IN (${placeholders})
          AND p.seller_id = ?
          AND p.status = 'active'
+         AND (p.expiry_date IS NULL OR p.expiry_date >= CURDATE())
          AND s.approval_status = 'approved'
          AND s.status = 'active'
          AND u.status = 'active'
@@ -73,7 +74,11 @@ const createOrder = asyncHandler(async (req, res) => {
     );
 
     if (products.length !== productIds.length) {
-      throw new AppError("One or more products are unavailable, out of stock, or from an unapproved seller", 400);
+      throw new AppError("One or more products are unavailable, expired, out of stock, or from an unapproved seller", 400);
+    }
+
+    if (products.some((row) => row.seller_user_id === req.user.id)) {
+      throw new AppError("Sellers cannot place orders for their own products", 400);
     }
 
     // Recompute totals on the server from database prices and refuse non-positive prices

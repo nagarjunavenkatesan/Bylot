@@ -457,7 +457,7 @@ const reportProduct = asyncHandler(async (req, res) => {
   const { reason, description } = req.body;
 
   const [products] = await pool.execute(
-    "SELECT id FROM products WHERE id = ? LIMIT 1",
+    "SELECT id FROM products WHERE id = ? AND status != 'deleted' LIMIT 1",
     [productId]
   );
   if (!products[0]) throw new AppError("Product not found", 404);
