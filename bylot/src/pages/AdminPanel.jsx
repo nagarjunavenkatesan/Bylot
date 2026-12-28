@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { FaArchive, FaBoxOpen, FaCalendarTimes, FaChartLine, FaCheckCircle, FaChevronLeft, FaChevronRight, FaExclamationTriangle, FaEye, FaEyeSlash, FaFlag, FaLock, FaMapMarkedAlt, FaSearch, FaStore, FaThLarge, FaThList, FaTrash, FaUsers, FaUserShield } from 'react-icons/fa';
+import { FaArchive, FaBoxOpen, FaCalendarTimes, FaChartLine, FaCheckCircle, FaChevronLeft, FaChevronRight, FaEnvelope, FaExclamationTriangle, FaEye, FaEyeSlash, FaFlag, FaLock, FaMapMarkedAlt, FaSearch, FaStore, FaThLarge, FaThList, FaTrash, FaUsers, FaUserShield } from 'react-icons/fa';
 import PageTransition from '../components/PageTransition';
 import SEOHead from '../components/SEOHead';
 import { pageSEO } from '../utils/seo';
@@ -8,6 +8,7 @@ import SecurityMcpDashboard from '../components/SecurityMcpDashboard';
 import ProductCard from '../components/ProductCard';
 import TwoFactorAuthFlow from '../components/TwoFactorAuthFlow';
 import AdminReportsTab from '../components/AdminReportsTab';
+import AdminContactMessagesTab from '../components/AdminContactMessagesTab';
 import { apiRequest, normalizeProduct, resolveImageUrl, setAccessToken } from '../api/backendApi';
 import { formatCardExpiry } from '../utils/expiry';
 import { useAuth } from '../context/AuthContext';
@@ -27,6 +28,7 @@ const tabs = [
     { id: 'sellers',   label: 'Sellers',   icon: FaStore },
     { id: 'products',  label: 'Products',  icon: FaBoxOpen },
     { id: 'expired',   label: 'Expired Products', icon: FaCalendarTimes },
+    { id: 'contact',   label: 'Messages',  icon: FaEnvelope },
     { id: 'reports',   label: 'Disputes',   icon: FaFlag },
     { id: 'archives',  label: 'Reports & Archives', icon: FaArchive },
     { id: 'security',  label: 'Security & MCP', icon: FaUserShield },
@@ -77,6 +79,7 @@ const AdminPanel = () => {
     const [reports, setReports]             = useState([]);
     const [pendingCount, setPendingCount]   = useState(0);
     const [expiredCount, setExpiredCount]   = useState(0);
+    const [unreadContactCount, setUnreadContactCount] = useState(0);
     const [districtStats, setDistrictStats] = useState([]);
     const [districtTotals, setDistrictTotals] = useState(null);
 
@@ -99,6 +102,7 @@ const AdminPanel = () => {
             { key: 'products',     run: () => adminRequest('/api/admin/products?limit=50') },
             { key: 'reports',      run: () => adminRequest('/api/admin/reports?limit=100') },
             { key: 'expiredCount', run: () => adminRequest('/api/admin/products/expired/count') },
+            { key: 'contactMsgs',  run: () => adminRequest('/api/admin/contact-messages?limit=50') },
         ];
 
         const results = await Promise.allSettled(requests.map(r => r.run()));
@@ -107,8 +111,8 @@ const AdminPanel = () => {
         });
 
         const get = i => results[i].status === 'fulfilled' ? results[i].value : null;
-        const [dashboardRes, districtRes, usersRes, sellersRes, productsRes, reportsRes, expiredRes] =
-            [0, 1, 2, 3, 4, 5, 6].map(get);
+        const [dashboardRes, districtRes, usersRes, sellersRes, productsRes, reportsRes, expiredRes, contactRes] =
+            [0, 1, 2, 3, 4, 5, 6, 7].map(get);
 
         if (dashboardRes) {
             setAnalytics(dashboardRes.data || null);
@@ -128,6 +132,9 @@ const AdminPanel = () => {
             const list = unwrapList(reportsRes);
             setReports(list);
             setPendingCount(list.filter(r => r.status === 'pending').length);
+        }
+        if (contactRes?.data?.unreadCount !== undefined) {
+            setUnreadContactCount(Number(contactRes.data.unreadCount) || 0);
         }
 
         const coreFailed = !dashboardRes && !usersRes && !sellersRes && !productsRes;
@@ -223,6 +230,7 @@ const AdminPanel = () => {
         { label: 'Orders',    value: analytics?.totalOrders   || 0, icon: FaCheckCircle },
         { label: 'Revenue',   value: `Rs ${Number(analytics?.revenue || 0).toLocaleString('en-IN')}`, icon: FaChartLine },
         { label: 'Pending Reports', value: pendingCount, icon: FaFlag },
+        { label: 'Unread Messages', value: unreadContactCount, icon: FaEnvelope },
     ];
 
     if (!isAdmin) {
@@ -292,8 +300,9 @@ const AdminPanel = () => {
                             const Icon = tab.icon;
                             const isReports = tab.id === 'reports';
                             const isExpired = tab.id === 'expired';
-                            const badge = (isReports && pendingCount > 0) || (isExpired && expiredCount > 0);
-                            const badgeNum = isReports ? pendingCount : expiredCount;
+                            const isContact = tab.id === 'contact';
+                            const badge = (isReports && pendingCount > 0) || (isExpired && expiredCount > 0) || (isContact && unreadContactCount > 0);
+                            const badgeNum = isReports ? pendingCount : isContact ? unreadContactCount : expiredCount;
                             return (
                                 <button key={tab.id} className={`admin-tab ${activeTab === tab.id ? 'active' : ''}`}
                                     onClick={() => setActiveTab(tab.id)} type="button">
@@ -327,7 +336,7 @@ const AdminPanel = () => {
                     {activeTab === 'security' && <SecurityMcpDashboard />}
                     {activeTab === 'archives' && <AdminReportsTab adminRequest={adminRequest} />}
 
-                    {!['overview', 'districts', 'reports', 'security', 'expired', 'archives'].includes(activeTab) && (
+                    {!['overview', 'districts', 'reports', 'security', 'expired', 'archives', 'contact'].includes(activeTab) && (
                         <AdminSearch activeTab={activeTab} query={query} setQuery={setQuery} />
                     )}
 
@@ -455,6 +464,14 @@ const AdminPanel = () => {
                             authoritativeExpiredCount={expiredCount}
                             setAuthoritativeExpiredCount={setExpiredCount}
                             refreshAdminData={loadAdminData}
+                        />
+                    )}
+
+                    {/* ── Contact Us Messages Tab ── */}
+                    {activeTab === 'contact' && (
+                        <AdminContactMessagesTab
+                            adminRequest={adminRequest}
+                            onUnreadCountChange={setUnreadContactCount}
                         />
                     )}
 

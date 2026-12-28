@@ -40,9 +40,16 @@ router.patch("/products/:id/status", validators.idParam, validators.productStatu
 router.delete("/products/:id", validators.idParam, validate, controller.deleteProduct);
 const archiveController = require("../controllers/reportArchiveController");
 const feedbackController = require("../controllers/feedbackController");
+const contactController = require("../controllers/contactController");
 
 // Admin Web App Feedback & Problem Reports
 router.get("/feedback", feedbackController.getFeedbackSubmissions);
+
+// Admin Contact Us Messages Inbox
+router.get("/contact-messages", contactController.getContactMessages);
+router.patch("/contact-messages/:id/read", contactController.markContactMessageAsRead);
+router.delete("/contact-messages/selected", contactController.deleteSelectedContactMessages);
+router.delete("/contact-messages/:id", contactController.deleteSingleContactMessage);
 
 // Admin Complaints / Disputes Management (user reports against products)
 router.get("/reports", controller.getReports);
