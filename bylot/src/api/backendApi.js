@@ -1,3 +1,5 @@
+import { buildPaginationMeta } from '../utils/pagination.js';
+
 // API_BASE_URL resolves all backend requests and image URLs.
 // In development, it falls back to empty string for Vite proxy (/api -> backend).
 // In production behind Nginx, requests use relative /api paths on the same domain.
@@ -568,7 +570,7 @@ function setCached(key, data) {
 }
 
 // ---------- products ----------
-export async function fetchProducts(params = {}) {
+export async function fetchProductsPage(params = {}) {
     const searchParams = new URLSearchParams();
     Object.entries(params).forEach(([key, value]) => {
         if (value !== undefined && value !== null && value !== '') {
@@ -576,9 +578,12 @@ export async function fetchProducts(params = {}) {
         }
     });
     const query = searchParams.toString();
-    const cacheKey = `products_${query}`;
+    const cacheKey = `products_page_${query}`;
     const cached = getCached(cacheKey);
     if (cached) return cached;
+
+    const requestedPage = Math.max(1, Number(params.page) || 1);
+    const requestedLimit = Math.max(1, Number(params.limit) || 20);
 
     return coalesceRequest(cacheKey, async () => {
         try {
@@ -586,26 +591,47 @@ export async function fetchProducts(params = {}) {
             const data = response?.data ?? response;
             if (Array.isArray(data)) {
                 const normalized = data.map(normalizeProduct).filter(Boolean);
-                setCached(cacheKey, normalized);
-                return normalized;
+                const meta = buildPaginationMeta(response?.meta, normalized.length, requestedPage, requestedLimit);
+                const result = { items: normalized, meta };
+                setCached(cacheKey, result);
+                return result;
             }
         } catch (err) {
             if (IS_DEMO_MODE) {
                 console.warn('Backend API request failed, using sample product dataset fallback (demo mode):', err.message);
-                return SAMPLE_PRODUCTS.map(normalizeProduct).filter(Boolean);
+                const fallbackItems = SAMPLE_PRODUCTS.map(normalizeProduct).filter(Boolean);
+                return {
+                    items: fallbackItems,
+                    meta: buildPaginationMeta(null, fallbackItems.length, requestedPage, requestedLimit),
+                };
             }
             throw err;
         }
 
         if (IS_DEMO_MODE) {
-            return SAMPLE_PRODUCTS.map(normalizeProduct).filter(Boolean);
+            const fallbackItems = SAMPLE_PRODUCTS.map(normalizeProduct).filter(Boolean);
+            return {
+                items: fallbackItems,
+                meta: buildPaginationMeta(null, fallbackItems.length, requestedPage, requestedLimit),
+            };
         }
-        return [];
+        return {
+            items: [],
+            meta: buildPaginationMeta(null, 0, requestedPage, requestedLimit),
+        };
     });
 }
 
-export async function fetchNearbyProducts(lat, lng, radius = 10) {
-    const cacheKey = `nearby_${Number(lat).toFixed(3)}_${Number(lng).toFixed(3)}_${radius}`;
+export async function fetchProducts(params = {}) {
+    const { items } = await fetchProductsPage(params);
+    return items;
+}
+
+export async function fetchNearbyProductsPage(lat, lng, radius = 10, extraParams = {}) {
+    const requestedPage = Math.max(1, Number(extraParams.page) || 1);
+    const requestedLimit = Math.max(1, Number(extraParams.limit) || 20);
+    const hasCustomPage = extraParams.page !== undefined || extraParams.limit !== undefined;
+    const cacheKey = `nearby_page_${Number(lat).toFixed(3)}_${Number(lng).toFixed(3)}_${radius}_${requestedPage}_${requestedLimit}`;
     const cached = getCached(cacheKey);
     if (cached) return cached;
 
@@ -616,24 +642,35 @@ export async function fetchNearbyProducts(lat, lng, radius = 10) {
                 longitude: lng,
                 radiusKm: radius,
             });
+            if (hasCustomPage) {
+                params.set('page', requestedPage);
+                params.set('limit', requestedLimit);
+            }
 
             const response = await apiRequest(`/api/products/nearby?${params}`);
             const data = response?.data ?? response;
-            if (Array.isArray(data) && data.length > 0) {
+            if (Array.isArray(data) && (data.length > 0 || requestedPage > 1)) {
                 const normalized = data.map(normalizeProduct).filter(Boolean);
-                setCached(cacheKey, normalized);
-                return normalized;
+                const meta = buildPaginationMeta(response?.meta, normalized.length, requestedPage, requestedLimit);
+                const result = { items: normalized, meta };
+                setCached(cacheKey, result);
+                return result;
             }
         } catch (err) {
             if (IS_DEMO_MODE) {
                 console.warn('Nearby products request failed, calculating fallback distances (demo mode):', err.message);
-                return fetchProducts({ latitude: lat, longitude: lng });
+                return fetchProductsPage({ ...extraParams, latitude: lat, longitude: lng });
             }
             throw err;
         }
 
-        return fetchProducts({ latitude: lat, longitude: lng });
+        return fetchProductsPage({ ...extraParams, latitude: lat, longitude: lng });
     });
+}
+
+export async function fetchNearbyProducts(lat, lng, radius = 10, params = {}) {
+    const { items } = await fetchNearbyProductsPage(lat, lng, radius, params);
+    return items;
 }
 
 export async function fetchProductById(id) {

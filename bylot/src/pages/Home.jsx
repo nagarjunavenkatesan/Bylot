@@ -1,12 +1,13 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import Button from '../components/Button';
 import Card from '../components/Card';
 import ProductCard from '../components/ProductCard';
+import Pagination from '../components/Pagination';
 import PageTransition from '../components/PageTransition';
 import Loader from '../components/Loader';
-import { fetchProducts, fetchNearbyProducts, adminDeleteProduct } from '../api/backendApi';
+import { apiRequest, fetchProductsPage, fetchNearbyProductsPage, adminDeleteProduct } from '../api/backendApi';
 import { useAuth } from '../context/AuthContext';
 import { useLocation, PRESET_CITIES } from '../context/LocationContext';
 import SEOHead from '../components/SEOHead';
@@ -37,10 +38,19 @@ const SORT_OPTIONS = [
     { value: 'price_high', label: '💎 Price: High to Low' },
 ];
 
+const SORT_TO_API = {
+    recommended: 'newest',
+    price_low: 'price_asc',
+    price_high: 'price_desc',
+    discount: 'discount_desc',
+    expiry_asc: 'expiry_asc',
+};
+
 const Home = () => {
     const { user } = useAuth();
     const isAdmin = user?.role === 'admin';
     const navigate = useNavigate();
+    const [searchParams, setSearchParams] = useSearchParams();
 
     const { coords, status: locationStatus, loading: locationLoading, requestLocation, setManualLocation } = useLocation();
 
@@ -57,24 +67,90 @@ const Home = () => {
     const [selectedCategory, setSelectedCategory] = useState('All');
     const [maxDistance, setMaxDistance] = useState(15);
     const [sortBy, setSortBy] = useState('recommended');
+    const [currentPage, setCurrentPage] = useState(() => {
+        const raw = parseInt(searchParams.get('page') || '1', 10);
+        return Number.isFinite(raw) && raw >= 1 ? raw : 1;
+    });
+    const [pageSize, setPageSize] = useState(12);
+    const [categoryIdMap, setCategoryIdMap] = useState({});
+    const [paginationMeta, setPaginationMeta] = useState({
+        page: 1,
+        limit: 12,
+        total: 0,
+        totalPages: 1,
+        hasMore: false,
+        approximate: false,
+    });
     const [products, setProducts] = useState([]);
     const [loadingProducts, setLoadingProducts] = useState(true);
     const [fetchError, setFetchError] = useState(null);
     const [isOffline, setIsOffline] = useState(typeof navigator !== 'undefined' ? !navigator.onLine : false);
     const [showCityPicker, setShowCityPicker] = useState(false);
 
-    // Load products from backend or fallback mock dataset
+    useEffect(() => {
+        apiRequest('/api/categories')
+            .then(res => {
+                const rows = Array.isArray(res?.data) ? res.data : [];
+                const map = {};
+                rows.forEach(c => {
+                    if (c?.name && c?.id) {
+                        map[c.name] = c.id;
+                    }
+                });
+                setCategoryIdMap(map);
+            })
+            .catch(() => {});
+    }, []);
+
+    const updatePageQueryParam = useCallback((nextPage) => {
+        setCurrentPage(nextPage);
+        setSearchParams(prev => {
+            const next = new URLSearchParams(prev);
+            if (nextPage <= 1) {
+                next.delete('page');
+            } else {
+                next.set('page', String(nextPage));
+            }
+            return next;
+        }, { replace: true });
+    }, [setSearchParams]);
+
+    // Load paginated products from backend
     const loadProducts = useCallback(async () => {
         setLoadingProducts(true);
         setFetchError(null);
         try {
-            let data = [];
+            let result;
             if (coords) {
-                data = await fetchNearbyProducts(coords.latitude, coords.longitude, maxDistance);
+                result = await fetchNearbyProductsPage(coords.latitude, coords.longitude, maxDistance, {
+                    page: currentPage,
+                    limit: pageSize,
+                });
             } else {
-                data = await fetchProducts();
+                const queryParams = {
+                    page: currentPage,
+                    limit: pageSize,
+                    sort: SORT_TO_API[sortBy] || 'newest',
+                };
+                if (debouncedSearchQuery.trim()) {
+                    queryParams.q = debouncedSearchQuery.trim();
+                }
+                // Pass exact categoryId for single categories; multi-category virtual filters stay client-evaluated
+                if (
+                    selectedCategory !== 'All' &&
+                    selectedCategory !== 'Daily Essentials' &&
+                    selectedCategory !== 'Near Expiry' &&
+                    selectedCategory !== 'Discount Products' &&
+                    categoryIdMap[selectedCategory]
+                ) {
+                    queryParams.categoryId = categoryIdMap[selectedCategory];
+                }
+                result = await fetchProductsPage(queryParams);
             }
-            setProducts(Array.isArray(data) ? data : []);
+            setProducts(Array.isArray(result?.items) ? result.items : []);
+            if (result?.meta) {
+                setPaginationMeta(result.meta);
+            }
         } catch (err) {
             console.error('Error fetching products:', err);
             setFetchError({
@@ -85,7 +161,7 @@ const Home = () => {
         } finally {
             setLoadingProducts(false);
         }
-    }, [coords, maxDistance]);
+    }, [coords, maxDistance, currentPage, pageSize, sortBy, debouncedSearchQuery, selectedCategory, categoryIdMap]);
 
     useEffect(() => {
         if (!locationLoading) {
@@ -250,7 +326,10 @@ const Home = () => {
                                     type="text"
                                     placeholder="Search milk, bread, tomatoes, fruits..."
                                     value={searchQuery}
-                                    onChange={e => setSearchQuery(e.target.value)}
+                                    onChange={e => {
+                                        setSearchQuery(e.target.value);
+                                        if (currentPage !== 1) updatePageQueryParam(1);
+                                    }}
                                     style={{
                                         border: 'none',
                                         background: 'transparent',
@@ -262,7 +341,10 @@ const Home = () => {
                                 />
                                 {searchQuery && (
                                     <button
-                                        onClick={() => setSearchQuery('')}
+                                        onClick={() => {
+                                            setSearchQuery('');
+                                            if (currentPage !== 1) updatePageQueryParam(1);
+                                        }}
                                         style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: '1.1rem', color: 'var(--text-muted)' }}
                                     >
                                         ✕
@@ -378,7 +460,10 @@ const Home = () => {
                         {CATEGORIES.map(cat => (
                             <button
                                 key={cat}
-                                onClick={() => setSelectedCategory(cat)}
+                                onClick={() => {
+                                    setSelectedCategory(cat);
+                                    if (currentPage !== 1) updatePageQueryParam(1);
+                                }}
                                 style={{
                                     padding: '0.5rem 1.1rem',
                                     borderRadius: 'var(--radius-full)',
@@ -420,7 +505,10 @@ const Home = () => {
                                     type="text"
                                     placeholder="Filter by keyword or store…"
                                     value={searchQuery}
-                                    onChange={e => setSearchQuery(e.target.value)}
+                                    onChange={e => {
+                                        setSearchQuery(e.target.value);
+                                        if (currentPage !== 1) updatePageQueryParam(1);
+                                    }}
                                     className="search-input"
                                 />
                             </div>
@@ -429,7 +517,10 @@ const Home = () => {
                                 <span className="filter-icon">⚡</span>
                                 <select
                                     value={selectedCategory}
-                                    onChange={e => setSelectedCategory(e.target.value)}
+                                    onChange={e => {
+                                        setSelectedCategory(e.target.value);
+                                        if (currentPage !== 1) updatePageQueryParam(1);
+                                    }}
                                     className="category-select"
                                 >
                                     {CATEGORIES.map(cat => (
@@ -444,7 +535,10 @@ const Home = () => {
                                 <span className="filter-icon">🔃</span>
                                 <select
                                     value={sortBy}
-                                    onChange={e => setSortBy(e.target.value)}
+                                    onChange={e => {
+                                        setSortBy(e.target.value);
+                                        if (currentPage !== 1) updatePageQueryParam(1);
+                                    }}
                                     className="category-select"
                                 >
                                     {SORT_OPTIONS.map(opt => (
@@ -464,7 +558,10 @@ const Home = () => {
                                         min="1"
                                         max="35"
                                         value={maxDistance}
-                                        onChange={e => setMaxDistance(Number(e.target.value))}
+                                        onChange={e => {
+                                            setMaxDistance(Number(e.target.value));
+                                            if (currentPage !== 1) updatePageQueryParam(1);
+                                        }}
                                         className="distance-slider"
                                         style={{
                                             background: `linear-gradient(to right,#6366f1 0%,#ec4899 ${(maxDistance/35)*100}%,#e2e8f0 ${(maxDistance/35)*100}%,#e2e8f0 100%)`
@@ -487,7 +584,7 @@ const Home = () => {
                     </div>
 
                     {/* Results Counter */}
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem' }}>
+                    <div id="deals-results-heading" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem' }}>
                         <h3 style={{ fontSize: '1.4rem', fontWeight: '800' }}>
                             {selectedCategory === 'All'
                                 ? 'All Live Deals'
@@ -495,12 +592,13 @@ const Home = () => {
                                     ? 'Untouched Food — Food at Unbeatable Price'
                                     : selectedCategory} ({filteredProducts.length})
                         </h3>
-                        {(searchQuery || selectedCategory !== 'All' || sortBy !== 'recommended') && (
+                        {(searchQuery || selectedCategory !== 'All' || sortBy !== 'recommended' || currentPage > 1) && (
                             <button
                                 onClick={() => {
                                     setSearchQuery('');
                                     setSelectedCategory('All');
                                     setSortBy('recommended');
+                                    if (currentPage !== 1) updatePageQueryParam(1);
                                 }}
                                 style={{ background: 'none', border: 'none', color: 'var(--primary)', cursor: 'pointer', fontWeight: 'bold', fontSize: '0.9rem' }}
                             >
@@ -565,6 +663,7 @@ const Home = () => {
                                             setSearchQuery('');
                                             setSelectedCategory('All');
                                             setMaxDistance(35);
+                                            if (currentPage !== 1) updatePageQueryParam(1);
                                         }}
                                     >
                                         Clear Filters & Show All Deals
@@ -572,6 +671,29 @@ const Home = () => {
                                 </div>
                             )}
                         </motion.div>
+                    )}
+
+                    {!loadingProducts && !fetchError && (filteredProducts.length > 0 || currentPage > 1) && (
+                        <Pagination
+                            page={paginationMeta.page || currentPage}
+                            totalPages={filteredProducts.length === 0 && currentPage === 1 ? 1 : (paginationMeta.totalPages || 1)}
+                            totalItems={filteredProducts.length === 0 && currentPage === 1 ? 0 : Math.max(filteredProducts.length, Number(paginationMeta.total) || 0)}
+                            pageSize={pageSize}
+                            hasMore={filteredProducts.length === 0 && currentPage === 1 ? false : Boolean(paginationMeta.hasMore)}
+                            approximate={Boolean(paginationMeta.approximate)}
+                            loading={loadingProducts}
+                            onPageChange={(nextPage) => {
+                                updatePageQueryParam(nextPage);
+                                const heading = document.getElementById('deals-results-heading');
+                                if (heading) {
+                                    heading.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                                }
+                            }}
+                            onPageSizeChange={(nextLimit) => {
+                                setPageSize(nextLimit);
+                                updatePageQueryParam(1);
+                            }}
+                        />
                     )}
                 </section>
 

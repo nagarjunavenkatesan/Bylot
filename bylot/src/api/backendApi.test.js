@@ -7,8 +7,10 @@ import {
   apiDownloadBlob,
   apiRequest,
   clearApiCache,
+  fetchNearbyProductsPage,
   fetchProductById,
   fetchProducts,
+  fetchProductsPage,
   getAccessToken,
   setAccessToken,
 } from './backendApi.js';
@@ -236,5 +238,44 @@ test('All 5 target React components route requests through centralized backendAp
     for (const token of target.expected) {
       assert.ok(src.includes(token), `${target.rel} should use ${token}`);
     }
+  }
+});
+
+test('fetchProductsPage and fetchNearbyProductsPage return normalized items with pagination metadata', async () => {
+  const originalFetch = globalThis.fetch;
+  clearApiCache();
+
+  globalThis.fetch = async (url) => {
+    const rawUrl = String(url);
+    if (rawUrl.includes('/api/products/nearby')) {
+      return makeJsonResponse({
+        success: true,
+        data: [{ id: 10, name: 'Nearby Apples', mrp: 120, selling_price: 60 }],
+        meta: { page: 2, limit: 12, total: 15, totalPages: 2, hasMore: false, approximate: false },
+      });
+    }
+    return makeJsonResponse({
+      success: true,
+      data: [{ id: 11, name: 'Fresh Paneer', mrp: 100, selling_price: 55 }],
+      meta: { page: 2, limit: 12, total: 25, totalPages: 3, hasMore: true, approximate: true },
+    });
+  };
+
+  try {
+    const listPage = await fetchProductsPage({ page: 2, limit: 12 });
+    assert.equal(listPage.items.length, 1);
+    assert.equal(listPage.items[0].id, 11);
+    assert.equal(listPage.meta.page, 2);
+    assert.equal(listPage.meta.totalPages, 3);
+    assert.equal(listPage.meta.hasMore, true);
+
+    const nearbyPage = await fetchNearbyProductsPage(12.97, 77.59, 15, { page: 2, limit: 12 });
+    assert.equal(nearbyPage.items.length, 1);
+    assert.equal(nearbyPage.items[0].id, 10);
+    assert.equal(nearbyPage.meta.page, 2);
+    assert.equal(nearbyPage.meta.total, 15);
+  } finally {
+    clearApiCache();
+    globalThis.fetch = originalFetch;
   }
 });

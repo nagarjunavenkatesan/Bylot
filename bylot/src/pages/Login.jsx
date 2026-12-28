@@ -330,7 +330,6 @@ const Login = () => {
                             <GoogleLogin
                                 onSuccess={handleGoogleSuccess}
                                 onError={handleGoogleError}
-                                useOneTap
                                 text="signin_with"
                                 shape="rectangular"
                                 width="300"

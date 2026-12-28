@@ -3,8 +3,9 @@ import { useParams, Link } from 'react-router-dom';
 import PageTransition from '../components/PageTransition';
 import SEOHead from '../components/SEOHead';
 import ProductCard from '../components/ProductCard';
+import Pagination from '../components/Pagination';
 import Loader from '../components/Loader';
-import { fetchProducts } from '../api/backendApi';
+import { fetchProductsPage } from '../api/backendApi';
 import { locationSEO, slugToTitle, itemListSEO } from '../utils/seo';
 import NotFound from './NotFound';
 import '../styles/Browse.css';
@@ -19,6 +20,8 @@ const Location = () => {
     const categoryName = category ? slugToTitle(category) : '';
 
     const [products, setProducts] = useState([]);
+    const [currentPage, setCurrentPage] = useState(1);
+    const [pageSize, setPageSize] = useState(12);
     const [loading, setLoading] = useState(true);
     const [fetchError, setFetchError] = useState(null);
 
@@ -26,8 +29,9 @@ const Location = () => {
         setLoading(true);
         setFetchError(null);
         try {
-            const allProducts = await fetchProducts();
-            const filtered = (Array.isArray(allProducts) ? allProducts : []).filter(p => {
+            const result = await fetchProductsPage({ page: 1, limit: 50 });
+            const allProducts = Array.isArray(result?.items) ? result.items : [];
+            const filtered = allProducts.filter(p => {
                 if (!p) return false;
                 const locMatch = !p.location || p.location.toLowerCase().includes(citySlug) || citySlug.includes((p.location || '').toLowerCase());
                 const catMatch = !categoryName || (p.category && p.category.toLowerCase() === categoryName.toLowerCase());
@@ -44,8 +48,12 @@ const Location = () => {
     }, [citySlug, categoryName]);
 
     useEffect(() => {
+        setCurrentPage(1);
         loadLocationProducts();
     }, [loadLocationProducts]);
+
+    const totalPages = Math.max(1, Math.ceil(products.length / pageSize));
+    const pagedProducts = products.slice((currentPage - 1) * pageSize, currentPage * pageSize);
 
     const seoProps = locationSEO(cityName, citySlug, categoryName);
 
@@ -103,11 +111,27 @@ const Location = () => {
                         </button>
                     </div>
                 ) : products.length > 0 ? (
-                    <div className="product-grid">
-                        {products.map(product => (
-                            <ProductCard key={product.id} product={product} />
-                        ))}
-                    </div>
+                    <>
+                        <div className="listings-grid">
+                            {pagedProducts.map(product => (
+                                <ProductCard key={product.id} product={product} />
+                            ))}
+                        </div>
+                        <Pagination
+                            page={currentPage}
+                            totalPages={totalPages}
+                            totalItems={products.length}
+                            pageSize={pageSize}
+                            onPageChange={(nextPage) => {
+                                setCurrentPage(nextPage);
+                                window.scrollTo({ top: 0, behavior: 'smooth' });
+                            }}
+                            onPageSizeChange={(nextLimit) => {
+                                setPageSize(nextLimit);
+                                setCurrentPage(1);
+                            }}
+                        />
+                    </>
                 ) : (
                     <div className="card" style={{ padding: '3rem', textAlign: 'center' }}>
                         <h3>No active listings found for {cityName}{categoryName ? ` (${categoryName})` : ''}.</h3>
