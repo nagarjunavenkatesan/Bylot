@@ -78,13 +78,30 @@ describe("Feedback Page API & Separate Backend File Storage", () => {
     expect(stored[1].userRole).toBe("customer");
   });
 
+  test("POST /api/feedback accepts ultra-simple quick feedback without subject", async () => {
+    const res = await request(app)
+      .post("/api/feedback")
+      .send({
+        category: "problem",
+        description: "Search slow on phone"
+      });
+
+    expect(res.status).toBe(201);
+    expect(res.body.success).toBe(true);
+    expect(res.body.data.id).toMatch(/^FB-/);
+
+    const saved = JSON.parse(fs.readFileSync(TEST_FEEDBACK_FILE, "utf8"));
+    expect(saved[saved.length - 1].subject).toBe("Search slow on phone");
+    expect(saved[saved.length - 1].category).toBe("problem");
+  });
+
   test("POST /api/feedback validates required fields and rejects malformed input (422)", async () => {
     const res = await request(app)
       .post("/api/feedback")
       .send({
         category: "invalid_type",
         subject: "Hi",
-        description: "short",
+        description: "bad",
         rating: 9,
         email: "not-an-email"
       });

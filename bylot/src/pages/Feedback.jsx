@@ -6,35 +6,32 @@ import { pageSEO, breadcrumbSEO } from '../utils/seo';
 import { apiRequest } from '../api/backendApi';
 import { useAuth } from '../context/AuthContext';
 
-const FEEDBACK_CATEGORIES = [
-    { value: 'problem', label: '🐛 Report a Problem / Bug' },
-    { value: 'improvement', label: '💡 Improvement / Feature Idea' },
-    { value: 'ui_ux', label: '🎨 Design / Mobile Layout' },
-    { value: 'performance', label: '⚡ Speed / Loading Issue' },
-    { value: 'account_login', label: '🔐 Login / Account Issue' },
-    { value: 'other', label: '💬 General Feedback' },
+const QUICK_TYPES = [
+    { value: 'problem', icon: '🐛', label: 'Bug / Problem' },
+    { value: 'improvement', icon: '💡', label: 'Idea / Improve' },
+    { value: 'other', icon: '💬', label: 'General' },
 ];
 
-const SEVERITY_LEVELS = [
-    { value: 'low', label: 'Low — Minor annoyance' },
-    { value: 'medium', label: 'Medium — Affects usage' },
-    { value: 'high', label: 'High — Blocks feature / broken' },
-];
+const RATING_LABELS = {
+    1: 'Poor',
+    2: 'Fair',
+    3: 'Okay',
+    4: 'Good',
+    5: 'Great!',
+};
 
 const Feedback = () => {
     const { user } = useAuth();
     const [searchParams] = useSearchParams();
+    const initialFrom = searchParams.get('from') || '';
 
-    const [form, setForm] = useState({
-        category: 'problem',
-        severity: 'medium',
-        subject: '',
-        description: '',
-        pageUrl: searchParams.get('from') || '',
-        rating: 5,
-        name: user?.name || '',
-        email: user?.email || '',
-    });
+    const [category, setCategory] = useState('problem');
+    const [description, setDescription] = useState('');
+    const [rating, setRating] = useState(null);
+    const [showOptional, setShowOptional] = useState(Boolean(initialFrom));
+    const [pageUrl, setPageUrl] = useState(initialFrom);
+    const [name, setName] = useState(user?.name || '');
+    const [email, setEmail] = useState(user?.email || '');
 
     const [submitting, setSubmitting] = useState(false);
     const [error, setError] = useState('');
@@ -42,19 +39,16 @@ const Feedback = () => {
 
     useEffect(() => {
         if (user) {
-            setForm(prev => ({
-                ...prev,
-                name: prev.name || user.name || '',
-                email: prev.email || user.email || '',
-            }));
+            setName(prev => prev || user.name || '');
+            setEmail(prev => prev || user.email || '');
         }
     }, [user]);
 
     const seoProps = pageSEO({
-        title: 'Feedback & Report a Problem',
-        description: 'Report bugs, website issues, or suggest improvements for the Bylot marketplace web app.',
+        title: 'Quick Feedback',
+        description: 'Report an issue or share an idea to improve Bylot in seconds.',
         path: '/feedback',
-        keywords: 'Bylot feedback, report bug, suggest feature, web app problem report',
+        keywords: 'Bylot feedback, report bug, suggest improvement',
         structuredData: breadcrumbSEO([
             { name: 'Home', path: '/' },
             { name: 'Feedback', path: '/feedback' },
@@ -65,40 +59,31 @@ const Feedback = () => {
         e.preventDefault();
         setError('');
 
-        if (form.subject.trim().length < 3) {
-            setError('Please enter a short summary (at least 3 characters).');
-            return;
-        }
-        if (form.description.trim().length < 10) {
-            setError('Please describe the problem or improvement in at least 10 characters.');
+        const trimmed = description.trim();
+        if (trimmed.length < 5) {
+            setError('Please write a few words (at least 5 characters) before sending.');
             return;
         }
 
         setSubmitting(true);
         try {
             const payload = {
-                category: form.category,
-                severity: form.severity,
-                subject: form.subject.trim(),
-                description: form.description.trim(),
-                pageUrl: form.pageUrl.trim() || undefined,
-                rating: Number(form.rating) || undefined,
-                name: form.name.trim() || undefined,
-                email: form.email.trim() || undefined,
+                category,
+                description: trimmed,
+                pageUrl: pageUrl.trim() || undefined,
+                rating: rating || undefined,
+                name: name.trim() || undefined,
+                email: email.trim() || undefined,
             };
             const res = await apiRequest('/api/feedback', {
                 method: 'POST',
                 body: JSON.stringify(payload),
             });
             setSubmittedEntry(res?.data || { id: 'SUBMITTED' });
-            setForm(prev => ({
-                ...prev,
-                subject: '',
-                description: '',
-                pageUrl: '',
-            }));
+            setDescription('');
+            setRating(null);
         } catch (err) {
-            setError(err.message || 'Could not submit feedback right now. Please try again.');
+            setError(err.message || 'Could not send feedback right now. Please try again.');
         } finally {
             setSubmitting(false);
         }
@@ -107,33 +92,33 @@ const Feedback = () => {
     return (
         <PageTransition>
             <SEOHead {...seoProps} />
-            <div className="container" style={{ padding: '3rem 1rem', maxWidth: '820px', minHeight: '80vh' }}>
-                <nav aria-label="Breadcrumb" style={{ marginBottom: '1.5rem', fontSize: '0.9rem', color: 'var(--text-muted)' }}>
+            <div className="container" style={{ padding: 'clamp(1.5rem, 4vw, 3rem) 1rem', maxWidth: '640px', minHeight: '78vh' }}>
+                <nav aria-label="Breadcrumb" style={{ marginBottom: '1rem', fontSize: '0.88rem', color: 'var(--text-muted)' }}>
                     <Link to="/" style={{ color: 'var(--primary)', textDecoration: 'none' }}>Home</Link>
-                    <span style={{ margin: '0 0.5rem' }}>/</span>
-                    <span style={{ fontWeight: 600 }}>Feedback &amp; Problem Report</span>
+                    <span style={{ margin: '0 0.45rem' }}>/</span>
+                    <span style={{ fontWeight: 600 }}>Feedback</span>
                 </nav>
 
-                <h1 className="section-title" style={{ fontSize: '2.35rem', marginBottom: '0.5rem' }}>
-                    Feedback &amp; Problem Report
+                <h1 className="section-title" style={{ fontSize: 'clamp(1.75rem, 4vw, 2.2rem)', marginBottom: '0.4rem' }}>
+                    Send Quick Feedback
                 </h1>
-                <p style={{ color: 'var(--text-muted)', fontSize: '1.02rem', marginBottom: '2rem', lineHeight: '1.6' }}>
-                    Found a bug in the web app or have an idea to improve BYLOT? Send your report directly to our engineering team.
+                <p style={{ color: 'var(--text-muted)', fontSize: '0.96rem', marginBottom: '1.5rem', lineHeight: 1.55 }}>
+                    Spot a bug or have an idea? Tell us in one quick message — takes 10 seconds.
                 </p>
 
-                <div className="card" style={{ padding: 'clamp(1.5rem, 4vw, 2.5rem)', borderRadius: '14px' }}>
+                <div className="card" style={{ padding: 'clamp(1.25rem, 3.5vw, 2rem)', borderRadius: '16px' }}>
                     {submittedEntry ? (
-                        <div style={{ textAlign: 'center', padding: '1.5rem 0' }}>
-                            <div style={{ fontSize: '3rem', marginBottom: '0.75rem' }}>✅</div>
-                            <h2 style={{ color: 'var(--primary)', marginBottom: '0.6rem' }}>
-                                Thank You for Your Feedback!
+                        <div style={{ textAlign: 'center', padding: '1.25rem 0.5rem' }}>
+                            <div style={{ fontSize: '2.75rem', marginBottom: '0.6rem' }} aria-hidden="true">✅</div>
+                            <h2 style={{ color: 'var(--primary)', marginBottom: '0.5rem', fontSize: '1.35rem' }}>
+                                Thanks! Feedback Received
                             </h2>
-                            <p style={{ color: 'var(--text-muted)', marginBottom: '1rem' }}>
-                                Your report has been saved safely to our backend log.
+                            <p style={{ color: 'var(--text-muted)', marginBottom: '0.85rem', fontSize: '0.95rem' }}>
+                                We&apos;ve saved your message for the Bylot team.
                             </p>
                             {submittedEntry.id && (
-                                <p style={{ fontWeight: 700, marginBottom: '1.5rem', color: 'var(--text-main)' }}>
-                                    Reference ID: <code style={{ color: 'var(--primary)' }}>{submittedEntry.id}</code>
+                                <p style={{ fontWeight: 600, marginBottom: '1.35rem', fontSize: '0.9rem', color: 'var(--text-main)' }}>
+                                    Ref: <code style={{ color: 'var(--primary)' }}>{submittedEntry.id}</code>
                                 </p>
                             )}
                             <div style={{ display: 'flex', gap: '0.75rem', justifyContent: 'center', flexWrap: 'wrap' }}>
@@ -142,173 +127,229 @@ const Feedback = () => {
                                     className="btn btn-primary"
                                     onClick={() => setSubmittedEntry(null)}
                                 >
-                                    Submit Another Report
+                                    Send Another
                                 </button>
                                 <Link to="/" className="btn btn-outline">
-                                    Return to Home
+                                    Back to Home
                                 </Link>
                             </div>
                         </div>
                     ) : (
-                        <form onSubmit={handleSubmit} style={{ display: 'grid', gap: '1.25rem' }}>
+                        <form onSubmit={handleSubmit} style={{ display: 'grid', gap: '1.15rem' }}>
                             {error && (
                                 <div
                                     role="alert"
                                     style={{
-                                        padding: '0.85rem 1rem',
+                                        padding: '0.75rem 0.95rem',
                                         borderRadius: '10px',
                                         background: 'rgba(239, 68, 68, 0.1)',
-                                        border: '1px solid rgba(239, 68, 68, 0.3)',
-                                        color: '#dc2626',
+                                        border: '1px solid rgba(239, 68, 68, 0.35)',
+                                        color: '#ef4444',
                                         fontWeight: 600,
-                                        fontSize: '0.92rem',
+                                        fontSize: '0.9rem',
                                     }}
                                 >
                                     {error}
                                 </div>
                             )}
 
+                            {/* 1. One-tap feedback type */}
                             <div>
-                                <label htmlFor="feedback-category" style={{ display: 'block', marginBottom: '0.45rem', fontWeight: 700 }}>
-                                    Feedback Type *
-                                </label>
-                                <select
-                                    id="feedback-category"
-                                    className="form-input"
-                                    value={form.category}
-                                    onChange={(e) => setForm(prev => ({ ...prev, category: e.target.value }))}
+                                <span style={{ display: 'block', marginBottom: '0.5rem', fontWeight: 700, fontSize: '0.95rem', color: 'var(--text-main)' }}>
+                                    1. What&apos;s this about?
+                                </span>
+                                <div
+                                    role="radiogroup"
+                                    aria-label="Feedback type"
+                                    style={{
+                                        display: 'grid',
+                                        gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
+                                        gap: '0.55rem',
+                                    }}
                                 >
-                                    {FEEDBACK_CATEGORIES.map(item => (
-                                        <option key={item.value} value={item.value}>{item.label}</option>
-                                    ))}
-                                </select>
-                            </div>
-
-                            {form.category === 'problem' && (
-                                <div>
-                                    <label htmlFor="feedback-severity" style={{ display: 'block', marginBottom: '0.45rem', fontWeight: 700 }}>
-                                        Problem Severity
-                                    </label>
-                                    <select
-                                        id="feedback-severity"
-                                        className="form-input"
-                                        value={form.severity}
-                                        onChange={(e) => setForm(prev => ({ ...prev, severity: e.target.value }))}
-                                    >
-                                        {SEVERITY_LEVELS.map(item => (
-                                            <option key={item.value} value={item.value}>{item.label}</option>
-                                        ))}
-                                    </select>
+                                    {QUICK_TYPES.map((item) => {
+                                        const active = category === item.value;
+                                        return (
+                                            <button
+                                                key={item.value}
+                                                type="button"
+                                                role="radio"
+                                                aria-checked={active}
+                                                onClick={() => setCategory(item.value)}
+                                                style={{
+                                                    display: 'flex',
+                                                    flexDirection: 'column',
+                                                    alignItems: 'center',
+                                                    justifyContent: 'center',
+                                                    gap: '0.25rem',
+                                                    padding: '0.7rem 0.4rem',
+                                                    borderRadius: '12px',
+                                                    border: active ? '2px solid var(--primary)' : '1px solid var(--border)',
+                                                    background: active ? 'rgba(37, 99, 235, 0.1)' : 'var(--bg-body)',
+                                                    color: active ? 'var(--primary)' : 'var(--text-main)',
+                                                    fontWeight: active ? 700 : 600,
+                                                    fontSize: '0.84rem',
+                                                    cursor: 'pointer',
+                                                    transition: 'all 0.15s ease',
+                                                    textAlign: 'center',
+                                                }}
+                                            >
+                                                <span style={{ fontSize: '1.25rem', lineHeight: 1 }} aria-hidden="true">{item.icon}</span>
+                                                <span>{item.label}</span>
+                                            </button>
+                                        );
+                                    })}
                                 </div>
-                            )}
-
-                            <div>
-                                <label htmlFor="feedback-subject" style={{ display: 'block', marginBottom: '0.45rem', fontWeight: 700 }}>
-                                    Summary *
-                                </label>
-                                <input
-                                    id="feedback-subject"
-                                    type="text"
-                                    required
-                                    maxLength={140}
-                                    className="form-input"
-                                    placeholder="e.g. Filter bar issue on mobile, or suggestion for nearby deals"
-                                    value={form.subject}
-                                    onChange={(e) => setForm(prev => ({ ...prev, subject: e.target.value }))}
-                                />
                             </div>
 
-                            <div>
-                                <label htmlFor="feedback-page" style={{ display: 'block', marginBottom: '0.45rem', fontWeight: 700 }}>
-                                    Affected Page / Feature (Optional)
-                                </label>
-                                <input
-                                    id="feedback-page"
-                                    type="text"
-                                    maxLength={300}
-                                    className="form-input"
-                                    placeholder="e.g. /browse, /login, /sell, Search bar"
-                                    value={form.pageUrl}
-                                    onChange={(e) => setForm(prev => ({ ...prev, pageUrl: e.target.value }))}
-                                />
-                            </div>
-
+                            {/* 2. Single clear message box */}
                             <div>
                                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: '0.45rem' }}>
-                                    <label htmlFor="feedback-description" style={{ fontWeight: 700 }}>
-                                        Details (Problem steps or Improvement details) *
+                                    <label htmlFor="feedback-description" style={{ fontWeight: 700, fontSize: '0.95rem', color: 'var(--text-main)' }}>
+                                        2. Your message *
                                     </label>
-                                    <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
-                                        {form.description.length} / 2000
-                                    </span>
+                                    {description.length > 0 && (
+                                        <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
+                                            {description.length}/2000
+                                        </span>
+                                    )}
                                 </div>
                                 <textarea
                                     id="feedback-description"
                                     required
-                                    rows={5}
+                                    rows={4}
                                     maxLength={2000}
                                     className="form-input"
-                                    placeholder="Describe what happened, what you expected, or what improvement would help..."
-                                    value={form.description}
-                                    onChange={(e) => setForm(prev => ({ ...prev, description: e.target.value }))}
+                                    placeholder={
+                                        category === 'problem'
+                                            ? 'Tell us what went wrong (e.g. button not opening on phone)...'
+                                            : category === 'improvement'
+                                                ? 'Share your idea to make Bylot better...'
+                                                : 'Write your feedback here...'
+                                    }
+                                    value={description}
+                                    onChange={(e) => setDescription(e.target.value)}
+                                    style={{ resize: 'vertical', minHeight: '110px' }}
                                 />
                             </div>
 
-                            <div>
-                                <label htmlFor="feedback-rating" style={{ display: 'block', marginBottom: '0.45rem', fontWeight: 700 }}>
-                                    Overall Experience Rating
-                                </label>
-                                <select
-                                    id="feedback-rating"
-                                    className="form-input"
-                                    value={form.rating}
-                                    onChange={(e) => setForm(prev => ({ ...prev, rating: Number(e.target.value) }))}
-                                >
-                                    <option value={5}>⭐⭐⭐⭐⭐ Excellent (5/5)</option>
-                                    <option value={4}>⭐⭐⭐⭐ Good (4/5)</option>
-                                    <option value={3}>⭐⭐⭐ Okay (3/5)</option>
-                                    <option value={2}>⭐⭐ Needs Work (2/5)</option>
-                                    <option value={1}>⭐ Poor (1/5)</option>
-                                </select>
+                            {/* 3. Optional 1-tap star rating */}
+                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.5rem' }}>
+                                <span style={{ fontWeight: 600, fontSize: '0.9rem', color: 'var(--text-main)' }}>
+                                    Rate experience <span style={{ color: 'var(--text-muted)', fontWeight: 400 }}>(optional)</span>
+                                </span>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: '0.25rem' }} role="group" aria-label="Star rating">
+                                    {[1, 2, 3, 4, 5].map((star) => {
+                                        const filled = rating !== null && star <= rating;
+                                        return (
+                                            <button
+                                                key={star}
+                                                type="button"
+                                                aria-label={`Rate ${star} out of 5`}
+                                                aria-pressed={rating === star}
+                                                onClick={() => setRating(prev => (prev === star ? null : star))}
+                                                style={{
+                                                    background: 'transparent',
+                                                    border: 'none',
+                                                    padding: '0.25rem 0.3rem',
+                                                    fontSize: '1.45rem',
+                                                    lineHeight: 1,
+                                                    cursor: 'pointer',
+                                                    color: filled ? '#f59e0b' : 'var(--text-muted)',
+                                                    opacity: filled ? 1 : 0.45,
+                                                    transition: 'transform 0.12s ease',
+                                                }}
+                                            >
+                                                ★
+                                            </button>
+                                        );
+                                    })}
+                                    {rating && (
+                                        <span style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--primary)', marginLeft: '0.35rem' }}>
+                                            {RATING_LABELS[rating]}
+                                        </span>
+                                    )}
+                                </div>
                             </div>
 
-                            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '1rem' }}>
-                                <div>
-                                    <label htmlFor="feedback-name" style={{ display: 'block', marginBottom: '0.45rem', fontWeight: 700 }}>
-                                        Your Name (Optional)
-                                    </label>
-                                    <input
-                                        id="feedback-name"
-                                        type="text"
-                                        maxLength={100}
-                                        className="form-input"
-                                        placeholder="Your name"
-                                        value={form.name}
-                                        onChange={(e) => setForm(prev => ({ ...prev, name: e.target.value }))}
-                                    />
-                                </div>
-                                <div>
-                                    <label htmlFor="feedback-email" style={{ display: 'block', marginBottom: '0.45rem', fontWeight: 700 }}>
-                                        Email for Follow-up (Optional)
-                                    </label>
-                                    <input
-                                        id="feedback-email"
-                                        type="email"
-                                        className="form-input"
-                                        placeholder="name@example.com"
-                                        value={form.email}
-                                        onChange={(e) => setForm(prev => ({ ...prev, email: e.target.value }))}
-                                    />
-                                </div>
+                            {/* 4. Optional collapsed contact / page toggle */}
+                            <div>
+                                <button
+                                    type="button"
+                                    onClick={() => setShowOptional(prev => !prev)}
+                                    aria-expanded={showOptional}
+                                    style={{
+                                        background: 'transparent',
+                                        border: 'none',
+                                        padding: 0,
+                                        color: 'var(--primary)',
+                                        fontWeight: 600,
+                                        fontSize: '0.88rem',
+                                        cursor: 'pointer',
+                                        display: 'inline-flex',
+                                        alignItems: 'center',
+                                        gap: '0.35rem',
+                                    }}
+                                >
+                                    <span>{showOptional ? '− Hide optional details' : '+ Add email or page details (optional)'}</span>
+                                </button>
+
+                                {showOptional && (
+                                    <div style={{ display: 'grid', gap: '0.85rem', marginTop: '0.85rem', paddingTop: '0.85rem', borderTop: '1px solid var(--border)' }}>
+                                        <div>
+                                            <label htmlFor="feedback-page" style={{ display: 'block', marginBottom: '0.35rem', fontWeight: 600, fontSize: '0.88rem' }}>
+                                                Page / Feature
+                                            </label>
+                                            <input
+                                                id="feedback-page"
+                                                type="text"
+                                                maxLength={300}
+                                                className="form-input"
+                                                placeholder="e.g. /browse, /login, Search"
+                                                value={pageUrl}
+                                                onChange={(e) => setPageUrl(e.target.value)}
+                                            />
+                                        </div>
+                                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '0.75rem' }}>
+                                            <div>
+                                                <label htmlFor="feedback-name" style={{ display: 'block', marginBottom: '0.35rem', fontWeight: 600, fontSize: '0.88rem' }}>
+                                                    Your Name
+                                                </label>
+                                                <input
+                                                    id="feedback-name"
+                                                    type="text"
+                                                    maxLength={100}
+                                                    className="form-input"
+                                                    placeholder="Optional"
+                                                    value={name}
+                                                    onChange={(e) => setName(e.target.value)}
+                                                />
+                                            </div>
+                                            <div>
+                                                <label htmlFor="feedback-email" style={{ display: 'block', marginBottom: '0.35rem', fontWeight: 600, fontSize: '0.88rem' }}>
+                                                    Email for Reply
+                                                </label>
+                                                <input
+                                                    id="feedback-email"
+                                                    type="email"
+                                                    className="form-input"
+                                                    placeholder="Optional"
+                                                    value={email}
+                                                    onChange={(e) => setEmail(e.target.value)}
+                                                />
+                                            </div>
+                                        </div>
+                                    </div>
+                                )}
                             </div>
 
                             <button
                                 type="submit"
                                 className="btn btn-primary"
                                 disabled={submitting}
-                                style={{ padding: '0.9rem', fontWeight: 700, fontSize: '1rem' }}
+                                style={{ padding: '0.85rem', fontWeight: 700, fontSize: '1rem', borderRadius: '12px' }}
                             >
-                                {submitting ? 'Submitting Report...' : 'Submit Feedback'}
+                                {submitting ? 'Sending...' : 'Send Feedback'}
                             </button>
                         </form>
                     )}

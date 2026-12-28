@@ -9,6 +9,7 @@ const router = express.Router();
 
 const feedbackValidators = [
   body("category")
+    .optional({ nullable: true, checkFalsy: true })
     .isIn(["problem", "improvement", "ui_ux", "performance", "account_login", "other"])
     .withMessage("Select a valid feedback category"),
   body("severity")
@@ -16,15 +17,16 @@ const feedbackValidators = [
     .isIn(["low", "medium", "high"])
     .withMessage("Severity must be low, medium, or high"),
   body("subject")
+    .optional({ nullable: true, checkFalsy: true })
     .isString()
     .trim()
-    .isLength({ min: 3, max: 140 })
-    .withMessage("Subject must be between 3 and 140 characters"),
+    .isLength({ max: 140 })
+    .withMessage("Subject cannot exceed 140 characters"),
   body("description")
     .isString()
     .trim()
-    .isLength({ min: 10, max: 2000 })
-    .withMessage("Description must be between 10 and 2000 characters"),
+    .isLength({ min: 5, max: 2000 })
+    .withMessage("Please enter at least 5 characters (max 2000)"),
   body("pageUrl")
     .optional({ nullable: true, checkFalsy: true })
     .isString()

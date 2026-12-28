@@ -18,11 +18,17 @@ const submitFeedback = asyncHandler(async (req, res) => {
     email
   } = req.body;
 
+  const normalizedCategory = category || "other";
+  const cleanDescription = String(description).trim();
+  const cleanSubject = subject && String(subject).trim()
+    ? String(subject).trim()
+    : cleanDescription.slice(0, 80);
+
   const saved = await appendFeedbackEntry({
-    category,
-    severity: category === "problem" ? (severity || "medium") : (severity || "low"),
-    subject: String(subject).trim(),
-    description: String(description).trim(),
+    category: normalizedCategory,
+    severity: normalizedCategory === "problem" ? (severity || "medium") : (severity || "low"),
+    subject: cleanSubject,
+    description: cleanDescription,
     pageUrl: pageUrl ? String(pageUrl).trim() : null,
     rating: rating !== undefined && rating !== null && rating !== "" ? Number(rating) : null,
     name: name ? String(name).trim() : (req.user?.name || null),
