@@ -18,6 +18,7 @@ const CATEGORY_SLUG_MAP = {
     'vegetables': 'Vegetables',
     'fruits': 'Fruits',
     'bakery': 'Bakery',
+    'untouched-food': 'Untouched Food',
     'corporate-clearance': 'Corporate Clearance'
 };
 
@@ -30,6 +31,7 @@ const VALID_CATEGORY_SLUGS = [
     'vegetables',
     'fruits',
     'bakery',
+    'untouched-food',
     'corporate-clearance'
 ];
 

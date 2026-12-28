@@ -8,6 +8,7 @@ const { findSellerByUserId } = require("../models/sellerModel");
 const { findProductById } = require("../models/productModel");
 const { publicFileUrl, deleteUploadedImagePair } = require("../middleware/uploadMiddleware");
 const { clearHotCache } = require("./productController");
+const { appCache } = require("../utils/cache");
 const { isValidStateOrUT, resolveCanonicalState } = require("../config/indiaLocations");
 const auditLogger = require("../security/auditLogger");
 
@@ -82,10 +83,32 @@ async function resolveCategoryId(categoryInput, categoryNameInput) {
   }
 
   const [ins] = await pool.execute(
-    "INSERT INTO categories (name, slug, description, is_active) VALUES (?, ?, ?, 1)",
+    "INSERT INTO categories (name, slug, description, is_active) VALUES (?, ?, ?, ?)",
     [categoryName, slug, `${categoryName} category`, 1]
   );
+  appCache.invalidateNamespace("categories");
   return ins.insertId;
+}
+
+function isPastCalendarDate(rawDate) {
+  if (!rawDate) return false;
+  let parsed;
+  if (rawDate instanceof Date) {
+    parsed = rawDate;
+  } else {
+    const str = String(rawDate).trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(str)) {
+      const [y, m, d] = str.split("-").map(Number);
+      parsed = new Date(y, m - 1, d);
+    } else {
+      parsed = new Date(str);
+    }
+  }
+  if (isNaN(parsed.getTime())) return false;
+  const now = new Date();
+  const todayMidnight = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const targetMidnight = new Date(parsed.getFullYear(), parsed.getMonth(), parsed.getDate());
+  return targetMidnight < todayMidnight;
 }
 
 async function generateProductItemId() {
@@ -125,14 +148,17 @@ const addProduct = asyncHandler(async (req, res) => {
   const sellingPrice = Number(body.sellingPrice ?? body.price ?? 0);
   const mrp = Number(body.mrp ?? body.originalPrice ?? sellingPrice);
 
-  if (Number.isNaN(sellingPrice) || sellingPrice < 0) {
-    throw new AppError("Selling price must be greater than or equal to 0", 400);
+  if (Number.isNaN(sellingPrice) || sellingPrice <= 0) {
+    throw new AppError("Selling price must be greater than 0", 400);
   }
-  if (Number.isNaN(mrp) || mrp < 0) {
-    throw new AppError("MRP must be greater than or equal to 0", 400);
+  if (Number.isNaN(mrp) || mrp <= 0) {
+    throw new AppError("MRP must be greater than 0", 400);
   }
   if (sellingPrice > mrp) {
     throw new AppError("Selling price cannot exceed MRP", 400);
+  }
+  if (body.expiryDate && isPastCalendarDate(body.expiryDate)) {
+    throw new AppError("Expired products cannot be listed (expiryDate is in the past)", 400);
   }
 
   // Stock quantity must correctly accept 0 without defaulting to 10
@@ -307,6 +333,9 @@ const uploadProductImage = asyncHandler(async (req, res) => {
 const editProduct = asyncHandler(async (req, res) => {
   const product = await findProductById(req.params.id, true);
   if (!product) throw new AppError("Product not found", 404);
+  if (product.status === "deleted") {
+    throw new AppError("Deleted products cannot be edited or restored", 404);
+  }
 
   const isAdmin = req.user.role === 'admin';
   const seller = await findSellerByUserId(req.user.id);
@@ -333,17 +362,20 @@ const editProduct = asyncHandler(async (req, res) => {
 
   let categoryId = undefined;
   if (req.body.categoryId !== undefined || req.body.category !== undefined) {
-    categoryId = await resolveCategoryId(req.body.categoryId ?? req.body.category);
+    categoryId = await resolveCategoryId(req.body.categoryId, req.body.category);
   }
 
   const sellingPrice = req.body.sellingPrice !== undefined ? Number(req.body.sellingPrice) : (req.body.price !== undefined ? Number(req.body.price) : undefined);
   const mrp = req.body.mrp !== undefined ? Number(req.body.mrp) : (req.body.originalPrice !== undefined ? Number(req.body.originalPrice) : undefined);
 
-  if (sellingPrice !== undefined && (Number.isNaN(sellingPrice) || sellingPrice < 0)) {
-    throw new AppError("Selling price must be greater than or equal to 0", 400);
+  if (sellingPrice !== undefined && (Number.isNaN(sellingPrice) || sellingPrice <= 0)) {
+    throw new AppError("Selling price must be greater than 0", 400);
   }
-  if (mrp !== undefined && (Number.isNaN(mrp) || mrp < 0)) {
-    throw new AppError("MRP must be greater than or equal to 0", 400);
+  if (mrp !== undefined && (Number.isNaN(mrp) || mrp <= 0)) {
+    throw new AppError("MRP must be greater than 0", 400);
+  }
+  if (req.body.expiryDate && isPastCalendarDate(req.body.expiryDate)) {
+    throw new AppError("Expiry date cannot be in the past", 400);
   }
 
   const effectiveSellingPrice = sellingPrice !== undefined ? sellingPrice : Number(product.selling_price);
@@ -373,9 +405,17 @@ const editProduct = asyncHandler(async (req, res) => {
     throw new AppError("Stock quantity must be a non-negative integer", 400);
   }
 
-  // Auto-mark out_of_stock if stock is set to 0 and seller left status as active
-  if (stockQuantity === 0 && (!statusToSet || statusToSet === "active")) {
+  // Auto-mark out_of_stock when active/out_of_stock product drops to 0;
+  // restocking an out_of_stock product reactivates it without touching blocked or inactive items.
+  if (stockQuantity === 0 && (!statusToSet || statusToSet === "active") && !["blocked", "inactive"].includes(product.status)) {
     statusToSet = "out_of_stock";
+  } else if (
+    stockQuantity !== undefined &&
+    stockQuantity > 0 &&
+    statusToSet === undefined &&
+    product.status === "out_of_stock"
+  ) {
+    statusToSet = "active";
   }
 
   let stateToSet = undefined;
@@ -458,7 +498,7 @@ const deleteProduct = asyncHandler(async (req, res) => {
   }
 
   const seller = await findSellerByUserId(req.user.id);
-  const isOwner = (seller && Number(product.seller_id) === Number(seller.id)) || Number(product.seller_id) === Number(req.user.id);
+  const isOwner = Boolean(seller && Number(product.seller_id) === Number(seller.id));
   const isAdmin = req.user.role === 'admin';
   if (!isOwner && !isAdmin) {
     auditLogger.logEvent("PRODUCT_DELETE_FORBIDDEN", req, {
@@ -538,12 +578,21 @@ const updateInventory = asyncHandler(async (req, res) => {
   }
 
   const [existingProduct] = await pool.execute("SELECT status FROM products WHERE id = ? AND seller_id = ?", [req.params.id, seller.id]);
-  if (!existingProduct[0]) throw new AppError("Product not found", 404);
+  if (!existingProduct[0] || existingProduct[0].status === "deleted") throw new AppError("Product not found", 404);
   if (existingProduct[0].status === "blocked") {
     throw new AppError("Blocked product cannot be modified", 403);
   }
 
-  const status = req.body.status || (stockQuantity === 0 ? "out_of_stock" : "active");
+  let status = req.body.status;
+  if (!status) {
+    if (stockQuantity === 0 && existingProduct[0].status !== "inactive") {
+      status = "out_of_stock";
+    } else if (stockQuantity > 0 && existingProduct[0].status === "out_of_stock") {
+      status = "active";
+    } else {
+      status = existingProduct[0].status;
+    }
+  }
   const [result] = await pool.execute(
     "UPDATE products SET stock_quantity = ?, low_stock_threshold = COALESCE(?, low_stock_threshold), status = ? WHERE id = ? AND seller_id = ?",
     [stockQuantity, req.body.lowStockThreshold !== undefined ? Number(req.body.lowStockThreshold) : null, status, req.params.id, seller.id]

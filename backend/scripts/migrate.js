@@ -11,6 +11,7 @@ const fs = require("fs");
 const path = require("path");
 const mysql = require("mysql2/promise");
 require("dotenv").config({ path: path.join(__dirname, "../.env") });
+const { buildDbSecurityOptions } = require("../config/dbSsl");
 
 const isDryRun = process.argv.includes("--dry-run");
 
@@ -24,7 +25,8 @@ const dbConfig = {
   user: process.env.DB_USER || "root",
   password: process.env.DB_PASSWORD || "",
   database: customDb || process.env.DB_NAME || "bylot",
-  multipleStatements: true
+  multipleStatements: true,
+  ...buildDbSecurityOptions(process.env.DB_HOST || "localhost")
 };
 
 function stripComments(sql) {

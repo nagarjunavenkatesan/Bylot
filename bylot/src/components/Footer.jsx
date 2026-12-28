@@ -24,6 +24,7 @@ const Footer = () => {
                         <li><Link to="/category/vegetables" style={{ color: 'inherit', textDecoration: 'none' }}>Fresh Vegetables</Link></li>
                         <li><Link to="/category/fruits" style={{ color: 'inherit', textDecoration: 'none' }}>Fresh Fruits</Link></li>
                         <li><Link to="/category/bakery" style={{ color: 'inherit', textDecoration: 'none' }}>Bakery &amp; Snacks</Link></li>
+                        <li><Link to="/category/untouched-food" style={{ color: 'inherit', textDecoration: 'none' }}>Untouched Food</Link></li>
                         <li><Link to="/category/near-expiry" style={{ color: 'inherit', textDecoration: 'none' }}>Near Expiry Deals</Link></li>
                     </ul>
                 </div>

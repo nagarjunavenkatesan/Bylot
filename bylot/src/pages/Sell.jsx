@@ -43,8 +43,10 @@ const DISTRICTS = [
     'Ramanathapuram', 'Other',
 ];
 
-const CATEGORIES = ['Vegetables', 'Fruits', 'Dairy', 'Bakery', 'Daily Essentials',
-    'Snacks', 'Beverages', 'Meat & Seafood', 'Frozen Foods', 'Other'];
+const CATEGORY_NAMES_FALLBACK = [
+    'Vegetables', 'Fruits', 'Dairy', 'Bakery', 'Untouched Food', 'Daily Essentials',
+    'Snacks', 'Beverages', 'Meat & Seafood', 'Frozen Foods', 'Other'
+];
 
 const initialForm = {
     name: '', description: '', price: '', originalPrice: '',
@@ -68,6 +70,9 @@ export default function Sell() {
     const [showImagePicker, setShowImagePicker] = useState(false);
     const [statesList, setStatesList] = useState(ALL_STATES_FALLBACK);
     const [districtsList, setDistrictsList] = useState(DISTRICTS);
+    const [categoriesList, setCategoriesList] = useState(
+        CATEGORY_NAMES_FALLBACK.map(name => ({ id: null, name }))
+    );
 
     useEffect(() => {
         apiRequest('/api/locations/states')
@@ -76,7 +81,16 @@ export default function Sell() {
                     setStatesList(data.data.regions);
                 }
             })
-            .catch(() => {});
+            .catch(() => { });
+
+        apiRequest('/api/categories')
+            .then(data => {
+                const rows = Array.isArray(data?.data) ? data.data : [];
+                if (rows.length > 0) {
+                    setCategoriesList(rows);
+                }
+            })
+            .catch(() => { });
     }, []);
 
     const handleStateChange = async (e) => {
@@ -167,14 +181,19 @@ export default function Sell() {
             data.append('mrp', original);
             data.append('expiryDate', form.expiryDate);
             data.append('category', form.category);
-            data.append('categoryId', form.category === 'Dairy' ? 4 : form.category === 'Vegetables' ? 5 : form.category === 'Fruits' ? 6 : form.category === 'Bakery' ? 7 : 1);
+            const matchedCategory = categoriesList.find(
+                c => c.name && c.name.toLowerCase() === String(form.category).toLowerCase()
+            );
+            if (matchedCategory?.id) {
+                data.append('categoryId', matchedCategory.id);
+            }
             data.append('country', 'India');
             data.append('state', form.state || 'Tamil Nadu');
             data.append('district', form.district || 'Chennai');
             if (form.locality) data.append('locality', form.locality.trim());
             data.append('stockQuantity', form.stockQuantity || '1');
             data.append('location', form.location.trim());
-            if (form.latitude)  data.append('latitude',  form.latitude);
+            if (form.latitude) data.append('latitude', form.latitude);
             if (form.longitude) data.append('longitude', form.longitude);
             if (form.image) {
                 data.append('image', form.image);
@@ -231,7 +250,7 @@ export default function Sell() {
                     </div>
 
                     {/* ── Alerts ── */}
-                    {error   && <div className="sell-alert sell-alert--error"   role="alert">{error}</div>}
+                    {error && <div className="sell-alert sell-alert--error" role="alert">{error}</div>}
                     {success && <div className="sell-alert sell-alert--success" role="status">{success}</div>}
 
                     <form onSubmit={handleSubmit} className="sell-form" noValidate>
@@ -314,7 +333,9 @@ export default function Sell() {
                                 value={form.category}
                                 onChange={handleChange}
                             >
-                                {CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
+                                {categoriesList.map(c => (
+                                    <option key={c.id ?? c.name} value={c.name}>{c.name}</option>
+                                ))}
                             </select>
                         </div>
 
@@ -326,7 +347,7 @@ export default function Sell() {
                                     id="price" name="price" type="number"
                                     className="sell-input"
                                     value={form.price} onChange={handleChange}
-                                    placeholder="40" min="0" required
+                                    placeholder="40" min="0.01" step="0.01" required
                                     inputMode="decimal"
                                 />
                             </div>
@@ -336,7 +357,7 @@ export default function Sell() {
                                     id="originalPrice" name="originalPrice" type="number"
                                     className="sell-input"
                                     value={form.originalPrice} onChange={handleChange}
-                                    placeholder="70" min="0" required
+                                    placeholder="70" min="0.01" step="0.01" required
                                     inputMode="decimal"
                                 />
                             </div>

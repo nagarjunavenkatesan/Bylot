@@ -314,7 +314,7 @@ const updateSellerOrderStatus = asyncHandler(async (req, res) => {
       cancelled: []
     };
 
-    if (!isAdmin && !validTransitions[current]?.includes(status)) {
+    if (!validTransitions[current]?.includes(status)) {
       throw new AppError(`Cannot transition order from '${current}' to '${status}'`, 400);
     }
 

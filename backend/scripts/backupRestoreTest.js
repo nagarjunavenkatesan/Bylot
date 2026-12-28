@@ -92,7 +92,9 @@ async function runBackupAndRestoreTest() {
     user: env.db.user,
     password: env.db.password,
     multipleStatements: true,
-    dateStrings: true
+    dateStrings: true,
+    ...(env.db.ssl ? { ssl: env.db.ssl } : {}),
+    ...(env.db.allowPublicKeyRetrieval ? { allowPublicKeyRetrieval: true } : {})
   };
 
   const sourceConn = await mysql.createConnection({

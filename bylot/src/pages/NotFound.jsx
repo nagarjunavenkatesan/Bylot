@@ -38,6 +38,7 @@ const NotFound = () => {
                         <Link to="/category/dairy" className="btn btn-secondary btn-sm">Dairy</Link>
                         <Link to="/category/vegetables" className="btn btn-secondary btn-sm">Vegetables</Link>
                         <Link to="/category/bakery" className="btn btn-secondary btn-sm">Bakery</Link>
+                        <Link to="/category/untouched-food" className="btn btn-secondary btn-sm">Untouched Food</Link>
                         <Link to="/category/near-expiry" className="btn btn-secondary btn-sm">Near Expiry</Link>
                     </div>
                 </div>

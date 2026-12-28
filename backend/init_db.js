@@ -1,6 +1,7 @@
 const fs = require('fs');
 const path = require('path');
 const mysql = require('mysql2/promise');
+const { buildDbSecurityOptions } = require('./config/dbSsl');
 require('dotenv').config({ path: path.join(__dirname, '.env') });
 if (!process.env.DB_PASSWORD) {
   require('dotenv').config({ path: path.join(__dirname, '..', '.env') });
@@ -28,12 +29,14 @@ async function initDB() {
   try {
     console.log(`Connecting to MySQL server at ${host}:${port} as ${user}...`);
     // Connect without database first to ensure database exists
+    const dbSecOpts = buildDbSecurityOptions(host, isProduction);
     const rootConn = await mysql.createConnection({
       host,
       port,
       user,
       password,
-      multipleStatements: true
+      multipleStatements: true,
+      ...dbSecOpts
     });
 
     await rootConn.query(`CREATE DATABASE IF NOT EXISTS \`${dbName}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci`);
@@ -45,7 +48,8 @@ async function initDB() {
       user,
       password,
       database: dbName,
-      multipleStatements: true
+      multipleStatements: true,
+      ...dbSecOpts
     });
 
     console.log(`Connected to database "${dbName}". Running schema.sql...`);

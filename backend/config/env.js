@@ -1,4 +1,5 @@
 require("dotenv").config();
+const { buildDbSecurityOptions } = require("./dbSsl");
 
 const isProduction = process.env.NODE_ENV === "production";
 
@@ -97,7 +98,8 @@ if (isProduction) {
   if (mcpAuthKey && (mcpAuthKey.length < 32 || isKnownDefault(mcpAuthKey))) {
     throw new Error("[FATAL] MCP_AUTH_KEY must be at least 32 characters and not a placeholder/dev default");
   }
-  if (!process.env.SKIP_SMTP_CHECK && (!process.env.SMTP_HOST || !process.env.SMTP_USER || !process.env.SMTP_PASS)) {
+  const skipSmtpCheck = String(process.env.SKIP_SMTP_CHECK || "").trim().toLowerCase() === "true";
+  if (!skipSmtpCheck && (!process.env.SMTP_HOST || !process.env.SMTP_USER || !process.env.SMTP_PASS)) {
     throw new Error("[FATAL] SMTP configuration is required in production (SMTP_HOST, SMTP_USER, SMTP_PASS must be set). Set SKIP_SMTP_CHECK=true in .env if testing or hosting without mail service.");
   }
 }
@@ -146,7 +148,8 @@ module.exports = {
     user: process.env.DB_USER,
     password: process.env.DB_PASSWORD || "",
     database: process.env.DB_NAME,
-    connectionLimit: Number(process.env.DB_CONNECTION_LIMIT || 10)
+    connectionLimit: Number(process.env.DB_CONNECTION_LIMIT || 10),
+    ...buildDbSecurityOptions(process.env.DB_HOST, isProduction)
   },
   jwt: {
     accessSecret: process.env.JWT_ACCESS_SECRET,

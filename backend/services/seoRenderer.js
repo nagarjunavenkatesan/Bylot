@@ -14,6 +14,7 @@ const FALLBACK_CATEGORY_SLUGS = [
   "vegetables",
   "fruits",
   "bakery",
+  "untouched-food",
   "corporate-clearance"
 ];
 const VALID_STATIC_PAGES = [

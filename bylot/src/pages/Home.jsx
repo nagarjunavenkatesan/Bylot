@@ -24,6 +24,7 @@ const CATEGORIES = [
     'Vegetables',
     'Fruits',
     'Bakery',
+    'Untouched Food',
     'Corporate Clearance',
 ];
 
@@ -400,6 +401,7 @@ const Home = () => {
                                  cat === 'Daily Essentials' ? '⚡ Daily Essentials' :
                                  cat === 'Near Expiry' ? '⏰ Expiring Soon' :
                                  cat === 'Discount Products' ? '🔥 Discount Products' :
+                                 cat === 'Untouched Food' ? '🍱 Untouched Food' :
                                  cat === 'Corporate Clearance' ? '🏢 Corporate Clearance' : cat}
                             </button>
                         ))}
@@ -431,7 +433,9 @@ const Home = () => {
                                     className="category-select"
                                 >
                                     {CATEGORIES.map(cat => (
-                                        <option key={cat} value={cat}>{cat}</option>
+                                        <option key={cat} value={cat}>
+                                            {cat === 'Untouched Food' ? 'Untouched Food — Unbeatable Price' : cat}
+                                        </option>
                                     ))}
                                 </select>
                             </div>
@@ -458,12 +462,12 @@ const Home = () => {
                                     <input
                                         type="range"
                                         min="1"
-                                        max="50"
+                                        max="35"
                                         value={maxDistance}
                                         onChange={e => setMaxDistance(Number(e.target.value))}
                                         className="distance-slider"
                                         style={{
-                                            background: `linear-gradient(to right,#6366f1 0%,#ec4899 ${(maxDistance/50)*100}%,#e2e8f0 ${(maxDistance/50)*100}%,#e2e8f0 100%)`
+                                            background: `linear-gradient(to right,#6366f1 0%,#ec4899 ${(maxDistance/35)*100}%,#e2e8f0 ${(maxDistance/35)*100}%,#e2e8f0 100%)`
                                         }}
                                     />
                                     <span className="distance-value">{maxDistance} km</span>
@@ -485,7 +489,11 @@ const Home = () => {
                     {/* Results Counter */}
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem' }}>
                         <h3 style={{ fontSize: '1.4rem', fontWeight: '800' }}>
-                            {selectedCategory === 'All' ? 'All Live Deals' : selectedCategory} ({filteredProducts.length})
+                            {selectedCategory === 'All'
+                                ? 'All Live Deals'
+                                : selectedCategory === 'Untouched Food'
+                                    ? 'Untouched Food — Food at Unbeatable Price'
+                                    : selectedCategory} ({filteredProducts.length})
                         </h3>
                         {(searchQuery || selectedCategory !== 'All' || sortBy !== 'recommended') && (
                             <button
@@ -556,7 +564,7 @@ const Home = () => {
                                         onClick={() => {
                                             setSearchQuery('');
                                             setSelectedCategory('All');
-                                            setMaxDistance(50);
+                                            setMaxDistance(35);
                                         }}
                                     >
                                         Clear Filters & Show All Deals
@@ -589,7 +597,7 @@ const Home = () => {
                                 <Card className="step-card" style={{ height: '100%' }}>
                                     <div className="step-icon">📍</div>
                                     <h3>2. Buyers Discover Nearby</h3>
-                                    <p>Customers browse deals sorted by GPS proximity (1-50 km), category, and discount percentage.</p>
+                                    <p>Customers browse deals sorted by GPS proximity (1-35 km), category, and discount percentage.</p>
                                 </Card>
                             </motion.div>
                             <motion.div variants={itemVariants} style={{ height: '100%' }}>

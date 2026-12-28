@@ -25,6 +25,7 @@ const FALLBACK_CATEGORY_SLUGS = [
   "vegetables",
   "fruits",
   "bakery",
+  "untouched-food",
   "corporate-clearance"
 ];
 

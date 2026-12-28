@@ -12,11 +12,24 @@ const EditItem = () => {
     const navigate = useNavigate();
     const [loading, setLoading] = useState(true);
     const [formData, setFormData] = useState({
-        name: '', description: '', price: '', originalPrice: '',
+        name: '', description: '', price: '', originalPrice: '', stockQuantity: '1',
         category: 'Vegetables', expiryDate: '', location: ''
     });
 
-    const categories = ['Vegetables', 'Fruits', 'Dairy', 'Bakery', 'Other'];
+    const [categoriesList, setCategoriesList] = useState(
+        ['Vegetables', 'Fruits', 'Dairy', 'Bakery', 'Untouched Food', 'Daily Essentials', 'Other'].map(name => ({ id: null, name }))
+    );
+
+    useEffect(() => {
+        apiRequest('/api/categories')
+            .then(res => {
+                const rows = Array.isArray(res?.data) ? res.data : [];
+                if (rows.length > 0) {
+                    setCategoriesList(rows);
+                }
+            })
+            .catch(() => { });
+    }, []);
 
     useEffect(() => {
         apiRequest(`/api/products/${id}`)
@@ -38,6 +51,7 @@ const EditItem = () => {
                     description: d.description || '',
                     price: d.selling_price || d.price || '',
                     originalPrice: d.mrp || d.original_price || '',
+                    stockQuantity: d.stock_quantity !== undefined && d.stock_quantity !== null ? String(d.stock_quantity) : '0',
                     category: d.category_name || d.category || 'Vegetables',
                     expiryDate: formattedExpiryDate,
                     location: d.city || d.location || '',
@@ -56,6 +70,9 @@ const EditItem = () => {
     const handleSubmit = async e => {
         e.preventDefault();
         try {
+            const matchedCategory = categoriesList.find(
+                c => c.name && c.name.toLowerCase() === String(formData.category).toLowerCase()
+            );
             await apiRequest(`/api/sellers/products/${id}`, {
                 method: 'PUT',
                 body: JSON.stringify({
@@ -64,9 +81,10 @@ const EditItem = () => {
                     price: Number(formData.price),
                     originalPrice: Number(formData.originalPrice || formData.price),
                     expiryDate: formData.expiryDate || undefined,
+                    stockQuantity: Number(formData.stockQuantity),
                     category: formData.category,
+                    ...(matchedCategory?.id ? { categoryId: matchedCategory.id } : {}),
                     location: formData.location,
-                    status: 'active',
                 }),
             });
             alert('Item updated successfully!');
@@ -98,18 +116,25 @@ const EditItem = () => {
                     <div className="form-row" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
                         <div className="form-group">
                             <label className="form-label">Sale Price (₹)</label>
-                            <input type="number" name="price" className="form-input" value={formData.price} onChange={handleChange} required />
+                            <input type="number" name="price" min="0.01" step="0.01" className="form-input" value={formData.price} onChange={handleChange} required />
                         </div>
                         <div className="form-group">
                             <label className="form-label">Original Price (₹)</label>
-                            <input type="number" name="originalPrice" className="form-input" value={formData.originalPrice} onChange={handleChange} />
+                            <input type="number" name="originalPrice" min="0.01" step="0.01" className="form-input" value={formData.originalPrice} onChange={handleChange} />
                         </div>
                     </div>
                     <div className="form-group">
                         <label className="form-label">Category</label>
                         <select name="category" className="form-input" value={formData.category} onChange={handleChange}>
-                            {categories.map(c => <option key={c}>{c}</option>)}
+                            {categoriesList.map(c => <option key={c.id ?? c.name} value={c.name}>{c.name}</option>)}
+                            {formData.category && !categoriesList.some(c => c.name === formData.category) && (
+                                <option value={formData.category}>{formData.category}</option>
+                            )}
                         </select>
+                    </div>
+                    <div className="form-group">
+                        <label className="form-label">Stock Quantity</label>
+                        <input type="number" name="stockQuantity" min="0" step="1" className="form-input" value={formData.stockQuantity} onChange={handleChange} required />
                     </div>
                     <div className="form-group">
                         <label className="form-label">Expiry Date</label>

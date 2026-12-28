@@ -276,7 +276,17 @@ INSERT IGNORE INTO categories (id, name, slug, description) VALUES
   (1, 'Daily Essentials', 'daily-essentials', 'Groceries, household products, and everyday essentials'),
   (2, 'Near Expiry', 'near-expiry', 'Safe products close to expiry at better prices'),
   (3, 'Discount Products', 'discount-products', 'Marked-down products and deal stock'),
-  (4, 'Corporate Clearance', 'corporate-clearance', 'Bulk and clearance inventory from businesses');
+  (4, 'Corporate Clearance', 'corporate-clearance', 'Bulk and clearance inventory from businesses'),
+  (5, 'Vegetables', 'vegetables', 'Fresh farm and surplus vegetables'),
+  (6, 'Fruits', 'fruits', 'Fresh and surplus seasonal fruits'),
+  (7, 'Dairy', 'dairy', 'Milk, curd, paneer, cheese, and dairy products'),
+  (8, 'Bakery', 'bakery', 'Bread, buns, cakes, and freshly baked goods'),
+  (9, 'Snacks', 'snacks', 'Packaged snacks and savory items'),
+  (10, 'Beverages', 'beverages', 'Juices, soft drinks, tea, coffee, and beverages'),
+  (11, 'Meat & Seafood', 'meat-seafood', 'Chilled meat, poultry, and seafood'),
+  (12, 'Frozen Foods', 'frozen-foods', 'Frozen vegetables, meals, and desserts'),
+  (13, 'Other', 'other', 'Other eligible surplus and discounted goods'),
+  (14, 'Untouched Food', 'untouched-food', 'Fresh untouched surplus food at unbeatable prices');
 
 CREATE TABLE IF NOT EXISTS product_reports (
   id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,

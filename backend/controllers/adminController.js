@@ -213,7 +213,13 @@ const manageProducts = asyncHandler(async (req, res) => {
 });
 
 const updateProductStatus = asyncHandler(async (req, res) => {
-  const [result] = await pool.execute("UPDATE products SET status = ? WHERE id = ?", [req.body.status, req.params.id]);
+  const [existingRows] = await pool.execute("SELECT status FROM products WHERE id = ? LIMIT 1", [req.params.id]);
+  if (!existingRows[0]) throw new AppError("Product not found", 404);
+  if (existingRows[0].status === "deleted") {
+    throw new AppError("Deleted products cannot be edited or restored", 404);
+  }
+
+  const [result] = await pool.execute("UPDATE products SET status = ? WHERE id = ? AND status != 'deleted'", [req.body.status, req.params.id]);
   if (!result.affectedRows) throw new AppError("Product not found", 404);
   clearHotCache();
   invalidateAdminCaches();
@@ -909,6 +915,31 @@ const get2FAStatus = asyncHandler(async (req, res) => {
 });
 
 const initiate2FASetup = asyncHandler(async (req, res) => {
+  const admin2fa = await twoFactorService.getAdmin2FARecord(req.user.id);
+  if (admin2fa && admin2fa.enabled) {
+    const currentTotp = req.body?.currentTotp !== undefined ? String(req.body.currentTotp).trim() : "";
+    const password = req.body?.password !== undefined ? String(req.body.password) : "";
+
+    if (!password || !/^\d{6}$/.test(currentTotp)) {
+      throw new AppError("Current password and current 6-digit authenticator code are required to replace 2FA.", 401);
+    }
+
+    const [rows] = await pool.execute("SELECT password_hash FROM users WHERE id = ? LIMIT 1", [req.user.id]);
+    if (!rows[0] || !(await comparePassword(password, rows[0].password_hash))) {
+      throw new AppError("Invalid password.", 401);
+    }
+
+    const existingSecret = cryptoUtil.decryptPII(admin2fa.secret_encrypted);
+    const verifyResult = twoFactorService.verifyTotp(existingSecret, currentTotp);
+    if (!verifyResult.valid) {
+      auditLogger.logEvent("ADMIN_2FA_LOGIN_FAILED", req, {
+        userId: req.user.id,
+        details: "Failed TOTP verification during 2FA replacement attempt"
+      });
+      throw new AppError("Invalid authentication code.", 401);
+    }
+  }
+
   const secret = twoFactorService.generateTotpSecret();
   const uri = twoFactorService.generateProvisioningUri(req.user.email, secret);
   const qrCodeUrl = await twoFactorService.generateQrCode(uri);
@@ -916,7 +947,9 @@ const initiate2FASetup = asyncHandler(async (req, res) => {
 
   auditLogger.logEvent("ADMIN_2FA_ENROLL_STARTED", req, {
     userId: req.user.id,
-    details: "Admin initiated 2FA setup from settings dashboard"
+    details: admin2fa && admin2fa.enabled
+      ? "Admin initiated 2FA authenticator replacement from settings dashboard"
+      : "Admin initiated 2FA setup from settings dashboard"
   });
 
   return success(res, "2FA setup initiated successfully", {

@@ -9,6 +9,7 @@ Architecture: Host Nginx (SSL / Certbot termination) → Docker Compose (`fronte
 ## 1. Prerequisites
 
 - Ubuntu 22.04 LTS / Debian 12 / Rocky Linux 9 server
+- **MySQL 8.0+** (strictly required if using an external database server; **MariaDB is unsupported and fails** schema/migrations due to MySQL 8-specific descending indexes and SQL constraints)
 - Root or `sudo` access
 - Public IP pointed to by DNS records:
   - `A bylot.in -> <SERVER_IP>`
@@ -90,10 +91,16 @@ SMTP_PASS=<YOUR_SMTP_API_KEY>
 EMAIL_FROM=Bylot <no-reply@bylot.in>
 SKIP_SMTP_CHECK=false
 
+# External / Separate MySQL 8 Server TLS (set DB_SSL=true if MySQL is not on the local Docker network)
+DB_SSL=false
+DB_SSL_REJECT_UNAUTHORIZED=true
+DB_SSL_CA=
+
 # Trust Proxy Hops:
-# 1 = Single reverse proxy (host Nginx terminating TLS)
-# 2 = Cloudflare + host reverse proxy
-TRUST_PROXY_HOPS=1
+# 1 = Single reverse proxy (no Docker frontend Nginx proxy)
+# 2 = Host Nginx + Docker frontend Nginx (Docker Compose default)
+# 3 = Cloudflare + host Nginx + Docker frontend Nginx
+TRUST_PROXY_HOPS=2
 ```
 
 ---

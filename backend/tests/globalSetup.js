@@ -2,6 +2,7 @@
 const fs = require("fs");
 const path = require("path");
 const mysql = require("mysql2/promise");
+const { buildDbSecurityOptions } = require("../config/dbSsl");
 
 module.exports = async function globalSetup() {
   if (process.env.NODE_ENV === "production") {
@@ -30,11 +31,13 @@ module.exports = async function globalSetup() {
   }
 
   try {
+    const dbSecOpts = buildDbSecurityOptions(host, false);
     const rootConn = await mysql.createConnection({
       host,
       port,
       user,
-      password
+      password,
+      ...dbSecOpts
     });
 
     await rootConn.query(`CREATE DATABASE IF NOT EXISTS \`${testDb}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci`);
@@ -46,7 +49,8 @@ module.exports = async function globalSetup() {
       user,
       password,
       database: testDb,
-      multipleStatements: true
+      multipleStatements: true,
+      ...dbSecOpts
     });
 
     // Apply schema

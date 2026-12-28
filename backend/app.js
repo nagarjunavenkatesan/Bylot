@@ -268,6 +268,43 @@ const candidateTemplatePaths = [
   path.resolve(__dirname, "..", "bylot", "index.html")
 ].filter(Boolean);
 const indexHtmlPath = candidateTemplatePaths.find(p => fs.existsSync(p));
+const hasBuiltLocalDistHtml = Boolean(
+  frontendDist && fs.existsSync(path.join(frontendDist, "index.html"))
+);
+
+let cachedRemoteHtml = { html: null, fetchedAt: 0 };
+const REMOTE_TEMPLATE_TTL_MS = 30 * 1000;
+
+async function resolveHtmlTemplate() {
+  if (hasBuiltLocalDistHtml && fs.existsSync(indexHtmlPath)) {
+    return fs.readFileSync(indexHtmlPath, "utf8");
+  }
+  const internalFrontendUrl = (process.env.FRONTEND_INTERNAL_URL || "").trim().replace(/\/+$/, "");
+  if (internalFrontendUrl) {
+    const now = Date.now();
+    if (cachedRemoteHtml.html && now - cachedRemoteHtml.fetchedAt < REMOTE_TEMPLATE_TTL_MS) {
+      return cachedRemoteHtml.html;
+    }
+    try {
+      const resp = await fetch(`${internalFrontendUrl}/index.html`, {
+        signal: AbortSignal.timeout(2000)
+      });
+      if (resp.ok) {
+        const text = await resp.text();
+        if (text && text.includes("<html")) {
+          cachedRemoteHtml = { html: text, fetchedAt: now };
+          return text;
+        }
+      }
+    } catch {
+      if (cachedRemoteHtml.html) return cachedRemoteHtml.html;
+    }
+  }
+  if (indexHtmlPath && fs.existsSync(indexHtmlPath)) {
+    return fs.readFileSync(indexHtmlPath, "utf8");
+  }
+  return fallbackHtmlTemplate;
+}
 
 const fallbackHtmlTemplate = `<!doctype html>
 <html lang="en">
@@ -298,9 +335,7 @@ app.get("*", async (req, res, next) => {
   }
 
   try {
-    const template = indexHtmlPath && fs.existsSync(indexHtmlPath)
-      ? fs.readFileSync(indexHtmlPath, "utf8")
-      : fallbackHtmlTemplate;
+    const template = await resolveHtmlTemplate();
     const { status, ...seoOptions } = await validateAndGetPageSeo(req.path, req.query);
     const renderedHtml = renderHtmlWithSeo(template, seoOptions);
 

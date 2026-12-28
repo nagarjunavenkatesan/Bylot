@@ -37,11 +37,14 @@ services:
     environment:
       NODE_ENV: production
       PORT: 5000
-      DB_HOST: mysql
-      DB_PORT: 3306
+      DB_HOST: ${DB_HOST:-mysql}
+      DB_PORT: ${DB_PORT:-3306}
       DB_USER: ${DB_USER:-bylot_user}
       DB_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD must be set}
       DB_NAME: ${DB_NAME:-bylot}
+      DB_SSL: ${DB_SSL:-false}
+      DB_SSL_REJECT_UNAUTHORIZED: ${DB_SSL_REJECT_UNAUTHORIZED:-true}
+      DB_SSL_CA: ${DB_SSL_CA:-}
       JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?JWT_ACCESS_SECRET must be set}
       JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:?JWT_REFRESH_SECRET must be set}
       JWT_ACCESS_EXPIRES_IN: ${JWT_ACCESS_EXPIRES_IN:-15m}
@@ -64,12 +67,12 @@ services:
       REPORT_PERIOD_DAYS: ${REPORT_PERIOD_DAYS:-30}
       ARCHIVE_RETENTION_DAYS: ${ARCHIVE_RETENTION_DAYS:-365}
       REPORT_ENCRYPTION_KEY: ${REPORT_ENCRYPTION_KEY:-${ENCRYPTION_KEY:-}}
-      TRUST_PROXY_HOPS: ${TRUST_PROXY_HOPS:-1}
+      TRUST_PROXY_HOPS: ${TRUST_PROXY_HOPS:-2}
       SKIP_SMTP_CHECK: ${SKIP_SMTP_CHECK:-false}
+      FRONTEND_INTERNAL_URL: ${FRONTEND_INTERNAL_URL:-http://frontend}
     volumes:
       - uploads_data:/app/uploads
       - reports_data:/app/private/reports
-      - frontend_dist:/bylot/dist:ro
     networks:
       - bylot-network
     # Bound to localhost only if direct backend inspection is needed; otherwise reached via frontend reverse proxy
@@ -91,8 +94,6 @@ services:
     depends_on:
       backend:
         condition: service_healthy
-    volumes:
-      - frontend_dist:/usr/share/nginx/html
     # Bound to 127.0.0.1:8080 to prevent collision with host Nginx on ports 80/443
     ports:
       - "127.0.0.1:8080:80"
@@ -105,8 +106,6 @@ volumes:
   uploads_data:
     driver: local
   reports_data:
-    driver: local
-  frontend_dist:
     driver: local
 
 networks:

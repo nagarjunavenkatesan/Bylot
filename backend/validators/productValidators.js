@@ -8,6 +8,28 @@ function isSafeImageUrl(value) {
   return /^(https?:\/\/|\/uploads\/)/i.test(trimmed);
 }
 
+function isNotExpiredDate(value) {
+  if (value === null || value === undefined || value === "") return true;
+  const raw = String(value).trim();
+  let parsed;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) {
+    const [y, m, d] = raw.split("-").map(Number);
+    parsed = new Date(y, m - 1, d);
+  } else {
+    parsed = new Date(raw);
+  }
+  if (isNaN(parsed.getTime())) {
+    throw new Error("Invalid expiry date format");
+  }
+  const now = new Date();
+  const todayMidnight = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const targetMidnight = new Date(parsed.getFullYear(), parsed.getMonth(), parsed.getDate());
+  if (targetMidnight < todayMidnight) {
+    throw new Error("Expiry date cannot be in the past");
+  }
+  return true;
+}
+
 const productId = [
   param("id").isInt({ min: 1 })
 ];
@@ -40,22 +62,19 @@ const createProduct = [
   body("description").optional({ nullable: true }).trim().isLength({ max: 2000 }),
   body("sku").optional({ nullable: true }).trim().isLength({ max: 80 }),
   body("brand").optional({ nullable: true }).trim().isLength({ max: 120 }),
-  body("mrp").isFloat({ min: 0 }),
-  body("sellingPrice").isFloat({ min: 0 }).custom((value, { req }) => {
+  body("mrp").isFloat({ gt: 0 }).withMessage("MRP must be greater than 0"),
+  body("sellingPrice").isFloat({ gt: 0 }).withMessage("Selling price must be greater than 0").custom((value, { req }) => {
     const mrp = Number(req.body.mrp);
     if (!Number.isNaN(mrp) && Number(value) > mrp) {
       throw new Error("sellingPrice cannot exceed mrp");
     }
     return true;
   }),
+  body("price").optional().isFloat({ gt: 0 }).withMessage("Price must be greater than 0"),
+  body("originalPrice").optional().isFloat({ gt: 0 }).withMessage("Original price must be greater than 0"),
   body("stockQuantity").optional().isInt({ min: 0 }),
   body("lowStockThreshold").optional().isInt({ min: 0 }),
-  body("expiryDate").optional({ nullable: true }).custom((value) => {
-    if (!value) return true;
-    const date = new Date(value);
-    if (isNaN(date.getTime())) throw new Error("Invalid date format");
-    return true;
-  }),
+  body("expiryDate").optional({ nullable: true }).custom(isNotExpiredDate),
   body("manufactureDate").optional({ nullable: true }),
   body("batchNumber").optional({ nullable: true }).trim().isLength({ max: 80 }),
   body("productType").optional().isIn(["daily_essential", "near_expiry", "discount", "corporate_clearance"]),
@@ -84,8 +103,8 @@ const updateProduct = [
   body("description").optional({ nullable: true }).trim().isLength({ max: 2000 }),
   body("sku").optional({ nullable: true }).trim().isLength({ max: 80 }),
   body("brand").optional({ nullable: true }).trim().isLength({ max: 120 }),
-  body("mrp").optional().isFloat({ min: 0 }),
-  body("sellingPrice").optional().isFloat({ min: 0 }).custom((value, { req }) => {
+  body("mrp").optional().isFloat({ gt: 0 }).withMessage("MRP must be greater than 0"),
+  body("sellingPrice").optional().isFloat({ gt: 0 }).withMessage("Selling price must be greater than 0").custom((value, { req }) => {
     if (req.body.mrp !== undefined) {
       const mrp = Number(req.body.mrp);
       if (!Number.isNaN(mrp) && Number(value) > mrp) {
@@ -94,9 +113,11 @@ const updateProduct = [
     }
     return true;
   }),
+  body("price").optional().isFloat({ gt: 0 }).withMessage("Price must be greater than 0"),
+  body("originalPrice").optional().isFloat({ gt: 0 }).withMessage("Original price must be greater than 0"),
   body("stockQuantity").optional().isInt({ min: 0 }),
   body("lowStockThreshold").optional().isInt({ min: 0 }),
-  body("expiryDate").optional({ nullable: true }).isISO8601(),
+  body("expiryDate").optional({ nullable: true }).isISO8601().custom(isNotExpiredDate),
   body("manufactureDate").optional({ nullable: true }).isISO8601(),
   body("batchNumber").optional({ nullable: true }).trim().isLength({ max: 80 }),
   body("productType").optional().isIn(["daily_essential", "near_expiry", "discount", "corporate_clearance"]),

@@ -33,6 +33,10 @@ const AdminTwoFactorSettings = () => {
     const [disableTotpCode, setDisableTotpCode] = useState('');
     const [disablePassword, setDisablePassword] = useState('');
 
+    const [showReplaceModal, setShowReplaceModal] = useState(false);
+    const [replaceTotpCode, setReplaceTotpCode] = useState('');
+    const [replacePassword, setReplacePassword] = useState('');
+
     const fetchStatus = useCallback(async () => {
         setLoading(true);
         setError('');
@@ -54,15 +58,30 @@ const AdminTwoFactorSettings = () => {
         fetchStatus();
     }, [fetchStatus]);
 
-    // Handle Initiate 2FA Setup
-    const handleInitiateSetup = async () => {
+    // Handle Initiate 2FA Setup (initial or authenticated replacement)
+    const handleInitiateSetup = async (e) => {
+        if (e && typeof e.preventDefault === 'function') e.preventDefault();
+        const isReplacing = Boolean(statusData?.enabled);
+        const cleanCode = replaceTotpCode.trim();
+        if (isReplacing && (!/^\d{6}$/.test(cleanCode) || !replacePassword)) {
+            setError('Please provide both your current password and current 6-digit TOTP code to replace your authenticator.');
+            return;
+        }
+
         setActionLoading(true);
         setError('');
         try {
+            const payload = isReplacing
+                ? { password: replacePassword, currentTotp: cleanCode }
+                : {};
             const data = await apiRequest('/api/admin/2fa/setup', {
-                method: 'POST'
+                method: 'POST',
+                ...(isReplacing ? { body: JSON.stringify(payload) } : {})
             });
             if (data.success && data.data) {
+                setShowReplaceModal(false);
+                setReplaceTotpCode('');
+                setReplacePassword('');
                 setSetupChallenge(data.data);
             } else {
                 setError(data.message || 'Failed to initiate 2FA setup.');
@@ -335,6 +354,26 @@ const AdminTwoFactorSettings = () => {
                                     }}
                                 >
                                     <FaKey /> Regenerate Recovery Codes
+                                </button>
+
+                                <button
+                                    type="button"
+                                    onClick={() => { setShowReplaceModal(true); setReplacePassword(''); setReplaceTotpCode(''); setError(''); }}
+                                    style={{
+                                        background: 'rgba(16, 185, 129, 0.14)',
+                                        border: '1px solid rgba(16, 185, 129, 0.35)',
+                                        color: '#34d399',
+                                        padding: '0.6rem 1.1rem',
+                                        borderRadius: '8px',
+                                        cursor: 'pointer',
+                                        fontWeight: 600,
+                                        fontSize: '0.88rem',
+                                        display: 'flex',
+                                        alignItems: 'center',
+                                        gap: '0.5rem'
+                                    }}
+                                >
+                                    <FaShieldAlt /> Replace Authenticator
                                 </button>
 
                                 <button
@@ -725,6 +764,134 @@ const AdminTwoFactorSettings = () => {
                                     }}
                                 >
                                     {actionLoading ? 'Disabling...' : 'Disable 2FA'}
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            )}
+
+            {/* Modal: Replace Authenticator (requires current password + current TOTP) */}
+            {showReplaceModal && (
+                <div style={{
+                    position: 'fixed',
+                    top: 0,
+                    left: 0,
+                    right: 0,
+                    bottom: 0,
+                    backgroundColor: 'rgba(0, 0, 0, 0.75)',
+                    backdropFilter: 'blur(4px)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    zIndex: 1000,
+                    padding: '1rem'
+                }}>
+                    <div style={{
+                        background: '#0f172a',
+                        border: '1px solid rgba(16, 185, 129, 0.35)',
+                        borderRadius: '16px',
+                        maxWidth: '480px',
+                        width: '100%',
+                        padding: '1.75rem',
+                        boxShadow: '0 20px 25px -5px rgba(0, 0, 0, 0.5)'
+                    }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
+                            <h3 style={{ margin: 0, fontSize: '1.25rem', color: '#34d399', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                                <FaLock /> Replace Authenticator App
+                            </h3>
+                            <button
+                                type="button"
+                                onClick={() => setShowReplaceModal(false)}
+                                style={{ background: 'none', border: 'none', color: 'rgba(255,255,255,0.6)', cursor: 'pointer', fontSize: '1.1rem' }}
+                            >
+                                <FaTimes />
+                            </button>
+                        </div>
+
+                        <p style={{ fontSize: '0.88rem', color: 'rgba(255,255,255,0.7)', marginBottom: '1.25rem' }}>
+                            To replace your existing authenticator device, verify your identity with both your current admin password and a code from your current authenticator app.
+                        </p>
+
+                        <form onSubmit={handleInitiateSetup}>
+                            <div style={{ marginBottom: '1rem' }}>
+                                <label htmlFor="replacePassword" style={{ display: 'block', fontSize: '0.88rem', fontWeight: 600, marginBottom: '0.4rem' }}>
+                                    Current Admin Password
+                                </label>
+                                <input
+                                    id="replacePassword"
+                                    type="password"
+                                    value={replacePassword}
+                                    onChange={(e) => setReplacePassword(e.target.value)}
+                                    placeholder="Enter your password"
+                                    style={{
+                                        width: '100%',
+                                        padding: '0.75rem',
+                                        borderRadius: '8px',
+                                        background: 'rgba(255,255,255,0.06)',
+                                        border: '1px solid rgba(255,255,255,0.2)',
+                                        color: '#fff'
+                                    }}
+                                    required
+                                    autoFocus
+                                />
+                            </div>
+
+                            <div style={{ marginBottom: '1.25rem' }}>
+                                <label htmlFor="replaceTotp" style={{ display: 'block', fontSize: '0.88rem', fontWeight: 600, marginBottom: '0.4rem' }}>
+                                    Current 6-Digit Authenticator Code
+                                </label>
+                                <input
+                                    id="replaceTotp"
+                                    type="text"
+                                    maxLength={6}
+                                    value={replaceTotpCode}
+                                    onChange={(e) => setReplaceTotpCode(e.target.value.replace(/\D/g, ''))}
+                                    placeholder="000000"
+                                    style={{
+                                        width: '100%',
+                                        padding: '0.75rem',
+                                        borderRadius: '8px',
+                                        background: 'rgba(255,255,255,0.06)',
+                                        border: '1px solid rgba(255,255,255,0.2)',
+                                        color: '#fff',
+                                        fontSize: '1.2rem',
+                                        letterSpacing: '4px',
+                                        textAlign: 'center'
+                                    }}
+                                    required
+                                />
+                            </div>
+
+                            <div style={{ display: 'flex', gap: '0.75rem', justifyContent: 'flex-end' }}>
+                                <button
+                                    type="button"
+                                    onClick={() => setShowReplaceModal(false)}
+                                    style={{
+                                        background: 'rgba(255,255,255,0.1)',
+                                        border: 'none',
+                                        color: '#fff',
+                                        padding: '0.65rem 1.25rem',
+                                        borderRadius: '8px',
+                                        cursor: 'pointer'
+                                    }}
+                                >
+                                    Cancel
+                                </button>
+                                <button
+                                    type="submit"
+                                    disabled={actionLoading || replaceTotpCode.length !== 6 || !replacePassword}
+                                    style={{
+                                        background: '#059669',
+                                        border: 'none',
+                                        color: '#fff',
+                                        padding: '0.65rem 1.25rem',
+                                        borderRadius: '8px',
+                                        cursor: actionLoading ? 'not-allowed' : 'pointer',
+                                        fontWeight: 700
+                                    }}
+                                >
+                                    {actionLoading ? 'Verifying...' : 'Continue to New QR'}
                                 </button>
                             </div>
                         </form>

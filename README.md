@@ -80,8 +80,10 @@ Bylot/
 
 ### Prerequisites
 - Node.js >= 18.x (v20+ recommended)
-- MySQL Server 8.0+ running locally
+- **MySQL Server 8.0+** running locally (**strictly required — MariaDB is not supported and will fail schema initialization and migrations**)
 - Git
+
+> **External Database TLS:** When hosting MySQL 8 on a separate server, set `DB_SSL=true`, `DB_SSL_REJECT_UNAUTHORIZED=true`, and `DB_SSL_CA=/path/to/ca.pem` (or inline PEM certificate) in `.env`.
 
 ### 1. Database Setup & Migrations
 Ensure MySQL is running, then create the database and initialize the schema:

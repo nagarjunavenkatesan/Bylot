@@ -12,6 +12,7 @@ const fs = require("fs");
 const path = require("path");
 require("dotenv").config({ path: path.join(__dirname, "../.env") });
 const { getThumbUrlOrPath } = require("../middleware/uploadMiddleware");
+const { buildDbSecurityOptions } = require("../config/dbSsl");
 const mysql = require("mysql2/promise");
 
 const isDryRun = process.argv.includes("--dry-run");
@@ -30,7 +31,8 @@ async function run() {
     port: Number(process.env.DB_PORT || 3306),
     user: process.env.DB_USER || "root",
     password: process.env.DB_PASSWORD || "",
-    database: process.env.DB_NAME || "bylot"
+    database: process.env.DB_NAME || "bylot",
+    ...buildDbSecurityOptions(process.env.DB_HOST || "localhost")
   });
 
   try {
