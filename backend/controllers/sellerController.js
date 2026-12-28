@@ -144,6 +144,16 @@ const addProduct = asyncHandler(async (req, res) => {
     throw new AppError("Product name must be between 2 and 180 characters", 400);
   }
 
+  let submittedPhone = null;
+  if (body.phone !== undefined && body.phone !== null && String(body.phone).trim() !== "") {
+    const cleanPhone = String(body.phone).trim();
+    const phoneDigits = cleanPhone.replace(/\D/g, "");
+    if (cleanPhone.length > 30 || phoneDigits.length < 7) {
+      throw new AppError("Please provide a valid phone number", 400);
+    }
+    submittedPhone = cleanPhone;
+  }
+
   const categoryId = await resolveCategoryId(body.categoryId, body.category);
   const sellingPrice = Number(body.sellingPrice ?? body.price ?? 0);
   const mrp = Number(body.mrp ?? body.originalPrice ?? sellingPrice);
@@ -225,6 +235,11 @@ const addProduct = asyncHandler(async (req, res) => {
       locality
     ]
   );
+
+  if (submittedPhone) {
+    await pool.execute("UPDATE users SET phone = ? WHERE id = ?", [submittedPhone, req.user.id]);
+    await pool.execute("UPDATE sellers SET contact_phone = ? WHERE id = ?", [submittedPhone, seller.id]);
+  }
 
   clearHotCache();
   const product = await findProductById(result.insertId, true);

@@ -49,7 +49,7 @@ const CATEGORY_NAMES_FALLBACK = [
 ];
 
 const initialForm = {
-    name: '', description: '', price: '', originalPrice: '',
+    name: '', phone: '', description: '', price: '', originalPrice: '',
     expiryDate: '', location: '', latitude: null, longitude: null,
     category: 'Vegetables', country: 'India', state: 'Tamil Nadu', district: 'Chennai', locality: '',
     stockQuantity: '1', image: null, imagePreview: null,
@@ -65,8 +65,6 @@ export default function Sell() {
     const [submitting, setSubmitting] = useState(false);
     const [error, setError] = useState('');
     const [success, setSuccess] = useState('');
-    const [showPhoneModal, setShowPhoneModal] = useState(false);
-    const [phoneNumber, setPhoneNumber] = useState('');
     const [showImagePicker, setShowImagePicker] = useState(false);
     const [statesList, setStatesList] = useState(ALL_STATES_FALLBACK);
     const [districtsList, setDistrictsList] = useState(DISTRICTS);
@@ -112,7 +110,9 @@ export default function Sell() {
     useEffect(() => {
         if (authLoading) return;
         if (!user) { navigate('/login', { state: { from: '/sell' } }); return; }
-        if (!user.phone) setShowPhoneModal(true);
+        if (user.phone) {
+            setForm(prev => (prev.phone ? prev : { ...prev, phone: user.phone }));
+        }
     }, [user, authLoading, navigate]);
 
     const set = (field, value) => setForm(prev => ({ ...prev, [field]: value }));
@@ -143,28 +143,18 @@ export default function Sell() {
         );
     };
 
-    const handleSavePhone = async e => {
-        e.preventDefault();
-        try {
-            await apiRequest('/api/users/profile', {
-                method: 'POST', body: JSON.stringify({ phone: phoneNumber }),
-            });
-            if (user) {
-                login({ ...user, phone: phoneNumber });
-            }
-            setShowPhoneModal(false);
-        } catch (err) {
-            setError(err.message || 'Failed to save phone number');
-        }
-    };
-
     const handleSubmit = async e => {
         e.preventDefault();
         setError(''); setSuccess('');
 
         const price = Number(form.price);
         const original = Number(form.originalPrice || form.price);
+        const cleanPhone = form.phone.trim();
+        const phoneDigits = cleanPhone.replace(/\D/g, '');
         if (!form.name.trim()) return setError('Product name is required.');
+        if (!cleanPhone || phoneDigits.length < 7 || cleanPhone.length > 30) {
+            return setError('Please enter a valid phone number.');
+        }
         if (!price || price <= 0) return setError('Sale price must be greater than 0.');
         if (original < price) return setError('Original price must be ≥ sale price.');
         if (!form.expiryDate) return setError('Expiry date is required.');
@@ -174,6 +164,7 @@ export default function Sell() {
         try {
             const data = new FormData();
             data.append('name', form.name.trim());
+            data.append('phone', cleanPhone);
             data.append('description', form.description.trim());
             data.append('price', price);
             data.append('sellingPrice', price);
@@ -202,6 +193,9 @@ export default function Sell() {
             }
 
             await apiRequest('/api/sellers/products', { method: 'POST', body: data });
+            if (user && cleanPhone !== user.phone) {
+                login({ ...user, phone: cleanPhone });
+            }
             setSuccess('Listing created successfully! Redirecting…');
             setTimeout(() => navigate('/sell'), 1500);
         } catch (err) {
@@ -216,26 +210,6 @@ export default function Sell() {
     return (
         <PageTransition>
             <SEOHead {...sellSEO} />
-            {/* ── Phone modal ── */}
-            {showPhoneModal && (
-                <div className="sell-modal-backdrop">
-                    <div className="sell-modal">
-                        <h3>Complete Your Profile</h3>
-                        <p>A verified phone number is required for all sellers.</p>
-                        <form onSubmit={handleSavePhone} className="sell-modal-form">
-                            <label htmlFor="phoneModalInput">Phone Number</label>
-                            <input
-                                id="phoneModalInput" type="tel" className="sell-input"
-                                value={phoneNumber} onChange={e => setPhoneNumber(e.target.value)}
-                                placeholder="+91 98765 43210" required
-                                inputMode="tel" autoComplete="tel"
-                            />
-                            <button type="submit" className="sell-btn-primary">Verify &amp; Continue</button>
-                        </form>
-                    </div>
-                </div>
-            )}
-
             <div className="sell-page container">
                 <div className="sell-container">
                     {/* ── Header ── */}
@@ -254,16 +228,29 @@ export default function Sell() {
                     {success && <div className="sell-alert sell-alert--success" role="status">{success}</div>}
 
                     <form onSubmit={handleSubmit} className="sell-form" noValidate>
-                        {/* Product Name */}
-                        <div className="sell-field">
-                            <label className="sell-label" htmlFor="name">Product Name <span className="sell-required">*</span></label>
-                            <input
-                                id="name" name="name" type="text"
-                                className="sell-input"
-                                value={form.name} onChange={handleChange}
-                                placeholder="e.g., Fresh Tomatoes (1kg)"
-                                required autoComplete="off"
-                            />
+                        {/* Product Name & Seller Phone Number */}
+                        <div className="sell-row">
+                            <div className="sell-field">
+                                <label className="sell-label" htmlFor="name">Product Name <span className="sell-required">*</span></label>
+                                <input
+                                    id="name" name="name" type="text"
+                                    className="sell-input"
+                                    value={form.name} onChange={handleChange}
+                                    placeholder="e.g., Fresh Tomatoes (1kg)"
+                                    required autoComplete="off"
+                                />
+                            </div>
+                            <div className="sell-field">
+                                <label className="sell-label" htmlFor="phone">Phone Number <span className="sell-required">*</span></label>
+                                <input
+                                    id="phone" name="phone" type="tel"
+                                    className="sell-input"
+                                    value={form.phone} onChange={handleChange}
+                                    placeholder="+91 98765 43210"
+                                    inputMode="tel" autoComplete="tel"
+                                    maxLength={30} required
+                                />
+                            </div>
                         </div>
 
                         {/* Canonical India Location Hierarchy */}

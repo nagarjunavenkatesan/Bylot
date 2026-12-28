@@ -288,4 +288,44 @@ describe("Seller and Product Rule Tests", () => {
     expect(allowedRes.status).toBe(201);
     testProducts.push(allowedRes.body.data.id);
   });
+
+  test("Listing a product with phone saves phone on user & seller profiles and rejects invalid short phone", async () => {
+    const user = await createTestUser({ email: `sellphone_${Date.now()}@example.com`, role: "seller" });
+    const seller = await createTestSeller({ user, approvalStatus: "approved", status: "active" });
+    testEmails.push(user.email);
+    testSellers.push(seller.id);
+    const token = signAccessToken(user);
+
+    const badRes = await request(app)
+      .post("/api/sellers/products")
+      .set("Authorization", `Bearer ${token}`)
+      .send({
+        name: "Invalid Phone Tomatoes",
+        categoryId: 1,
+        sellingPrice: 30,
+        mrp: 50,
+        stockQuantity: 2,
+        phone: "123"
+      });
+    expect(badRes.status).toBe(400);
+
+    const okRes = await request(app)
+      .post("/api/sellers/products")
+      .set("Authorization", `Bearer ${token}`)
+      .send({
+        name: "Fresh Milk With Phone",
+        categoryId: 1,
+        sellingPrice: 25,
+        mrp: 40,
+        stockQuantity: 3,
+        phone: "+91 98765 43210"
+      });
+    expect(okRes.status).toBe(201);
+    testProducts.push(okRes.body.data.id);
+
+    const [[updatedUser]] = await pool.execute("SELECT phone FROM users WHERE id = ?", [user.id]);
+    const [[updatedSeller]] = await pool.execute("SELECT contact_phone FROM sellers WHERE id = ?", [seller.id]);
+    expect(updatedUser.phone).toBe("+91 98765 43210");
+    expect(updatedSeller.contact_phone).toBe("+91 98765 43210");
+  });
 });
