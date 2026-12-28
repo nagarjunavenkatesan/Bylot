@@ -29,6 +29,7 @@ const adminRoutes = require("./routes/adminRoutes");
 const securityRoutes = require("./routes/securityRoutes");
 const mcpRoutes = require("./routes/mcpRoutes");
 const locationRoutes = require("./routes/locationRoutes");
+const feedbackRoutes = require("./routes/feedbackRoutes");
 
 const cookieParser = require("cookie-parser");
 
@@ -229,6 +230,7 @@ app.use(["/api/notifications", "/api/v1/notifications"], notificationRoutes);
 app.use(["/api/admin", "/api/v1/admin"], adminRoutes);
 app.use(["/api/security", "/api/v1/security"], securityRoutes);
 app.use(["/api/locations", "/api/v1/locations"], locationRoutes);
+app.use(["/api/feedback", "/api/v1/feedback"], feedbackRoutes);
 app.use("/mcp", mcpRoutes);
 
 // Strictly deny direct web access to private storage (reports, keys, evidence archives)

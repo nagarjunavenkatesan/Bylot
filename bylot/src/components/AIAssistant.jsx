@@ -1,73 +1,152 @@
-import React, { useState } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { QUICK_PROMPTS, getAssistantResponse } from '../utils/aiAssistantKnowledge';
 import '../styles/AIAssistant.css';
 
+const WELCOME_MESSAGE = {
+    id: 1,
+    sender: 'bot',
+    title: 'Hi! I am your Bylot AI Help 🤖',
+    text: 'I can guide you step-by-step on how to sell (/sell), how to buy (/browse), app navigation, and staying secure. Tap a quick topic below or ask a question!',
+    actions: [
+        { label: '🏪 Sell Items (/sell)', to: '/sell' },
+        { label: '🛒 Browse Deals (/browse)', to: '/browse' },
+        { label: '🐛 Report Issue (/feedback)', to: '/feedback' },
+    ],
+};
+
 const AIAssistant = () => {
+    const navigate = useNavigate();
     const [isOpen, setIsOpen] = useState(false);
-    const [messages, setMessages] = useState([
-        { id: 1, text: "Hi! I'm your Bylot Assistant. How can I help you reduce food waste today?", sender: 'bot' }
-    ]);
+    const [messages, setMessages] = useState([WELCOME_MESSAGE]);
     const [inputText, setInputText] = useState('');
+    const messagesEndRef = useRef(null);
+    const nextIdRef = useRef(2);
+
+    useEffect(() => {
+        if (isOpen && messagesEndRef.current) {
+            messagesEndRef.current.scrollIntoView({ behavior: 'smooth' });
+        }
+    }, [messages, isOpen]);
 
     const toggleChat = () => {
-        setIsOpen(!isOpen);
+        setIsOpen((prev) => !prev);
     };
 
-    const handleSendMessage = async (e) => {
+    const submitQuestion = (rawText) => {
+        const cleaned = String(rawText || '').trim();
+        if (!cleaned) return;
+
+        const userId = nextIdRef.current;
+        const botId = nextIdRef.current + 1;
+        nextIdRef.current += 2;
+
+        const userMsg = { id: userId, text: cleaned, sender: 'user' };
+        const reply = getAssistantResponse(cleaned);
+        const botMsg = {
+            id: botId,
+            sender: 'bot',
+            title: reply.title,
+            text: reply.text,
+            steps: reply.steps || null,
+            actions: reply.actions || null,
+        };
+
+        setMessages((prev) => [...prev, userMsg, botMsg]);
+    };
+
+    const handleSendMessage = (e) => {
         e.preventDefault();
         if (!inputText.trim()) return;
-
-        const userMsg = { id: Date.now(), text: inputText, sender: 'user' };
-        setMessages(prev => [...prev, userMsg]);
-        const query = inputText.toLowerCase();
+        const current = inputText;
         setInputText('');
+        submitQuestion(current);
+    };
 
-        // Local rule-based responses — no backend needed
-        const reply = (() => {
-            if (query.includes('discount') || query.includes('offer') || query.includes('deal'))
-                return "Check the Browse page for all discounted products near you!";
-            if (query.includes('sell') || query.includes('list'))
-                return "Go to the Sell page to list your products. You'll need to create an account first.";
-            if (query.includes('expir') || query.includes('near expiry'))
-                return "We show near-expiry products at discounted prices. Browse to find them sorted by distance!";
-            if (query.includes('location') || query.includes('nearby') || query.includes('gps'))
-                return "Enable GPS on the Browse page to see products closest to you.";
-            if (query.includes('login') || query.includes('sign in') || query.includes('account'))
-                return "Use the Login page to sign in with Google, or Register to create a new account.";
-            if (query.includes('contact') || query.includes('seller'))
-                return "Click on any product and tap 'Contact Seller' to view the seller's details.";
-            if (query.includes('price') || query.includes('cost'))
-                return "All prices are set by sellers. Look for the discount percentage shown on each product card.";
-            if (query.includes('hi') || query.includes('hello') || query.includes('hey'))
-                return "Hello! How can I help you save money and reduce food waste today?";
-            return "I'm here to help with Bylot! Try asking about deals, selling products, or finding nearby discounts.";
-        })();
-
-        setTimeout(() => {
-            setMessages(prev => [...prev, { id: Date.now() + 1, text: reply, sender: 'bot' }]);
-        }, 400);
+    const handleNavigateAction = (to) => {
+        navigate(to);
+        if (typeof window !== 'undefined' && window.innerWidth <= 640) {
+            setIsOpen(false);
+        }
     };
 
     return (
         <div className="ai-assistant-container">
-            {/* Chat Window */}
             {isOpen && (
-                <div className="chat-window">
+                <div className="chat-window" role="dialog" aria-label="Bylot AI Help Assistant">
                     <div className="chat-header">
                         <div className="header-info">
                             <div className="bot-avatar-sm">🤖</div>
-                            <h3>Bylot Assistant</h3>
+                            <div>
+                                <h3>Bylot AI Help</h3>
+                                <span className="chat-subtitle">Instant App Guide &amp; Safety</span>
+                            </div>
                         </div>
-                        <button onClick={toggleChat} className="close-btn">&times;</button>
+                        <div className="chat-header-actions">
+                            <button
+                                type="button"
+                                onClick={() => setMessages([WELCOME_MESSAGE])}
+                                className="clear-chat-btn"
+                                title="Reset conversation"
+                                aria-label="Reset conversation"
+                            >
+                                ↺
+                            </button>
+                            <button
+                                type="button"
+                                onClick={toggleChat}
+                                className="close-btn"
+                                aria-label="Close AI Help"
+                            >
+                                &times;
+                            </button>
+                        </div>
+                    </div>
+
+                    <div className="ai-quick-prompts" aria-label="Quick help topics">
+                        {QUICK_PROMPTS.map((qp) => (
+                            <button
+                                key={qp.id}
+                                type="button"
+                                className="ai-quick-chip"
+                                onClick={() => submitQuestion(qp.query)}
+                            >
+                                {qp.label}
+                            </button>
+                        ))}
                     </div>
 
                     <div className="chat-messages">
-                        {messages.map(msg => (
+                        {messages.map((msg) => (
                             <div key={msg.id} className={`message ${msg.sender}`}>
                                 <div className="message-content">
-                                    {msg.text}
+                                    {msg.title && <div className="msg-title">{msg.title}</div>}
+                                    {msg.text && <div className="msg-body">{msg.text}</div>}
+                                    {Array.isArray(msg.steps) && msg.steps.length > 0 && (
+                                        <ul className="msg-steps">
+                                            {msg.steps.map((step, idx) => (
+                                                <li key={idx}>{step}</li>
+                                            ))}
+                                        </ul>
+                                    )}
+                                    {Array.isArray(msg.actions) && msg.actions.length > 0 && (
+                                        <div className="msg-actions">
+                                            {msg.actions.map((act) => (
+                                                <button
+                                                    key={act.to + act.label}
+                                                    type="button"
+                                                    className="msg-action-btn"
+                                                    onClick={() => handleNavigateAction(act.to)}
+                                                >
+                                                    {act.label}
+                                                </button>
+                                            ))}
+                                        </div>
+                                    )}
                                 </div>
                             </div>
                         ))}
+                        <div ref={messagesEndRef} />
                     </div>
 
                     <form onSubmit={handleSendMessage} className="chat-input-area">
@@ -75,17 +154,16 @@ const AIAssistant = () => {
                             type="text"
                             value={inputText}
                             onChange={(e) => setInputText(e.target.value)}
-                            placeholder="Ask me anything..."
+                            placeholder="Ask how to sell, buy, security..."
                             className="chat-input"
                         />
-                        <button type="submit" className="send-btn">
+                        <button type="submit" className="send-btn" aria-label="Send message">
                             ➤
                         </button>
                     </form>
                 </div>
             )}
 
-            {/* Floating Action Button */}
             <button className="ai-fab" onClick={toggleChat} aria-label="Open AI Assistant">
                 <span className="fab-icon">🤖</span>
                 <span className="fab-text">AI Help</span>

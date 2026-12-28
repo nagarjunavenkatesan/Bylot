@@ -83,6 +83,16 @@ const mcpAiLimiter = rateLimit({
   message: rateLimitPayload("Rate limit exceeded for MCP/AI tools (max 20 requests per minute). Please try again shortly.")
 });
 
+const feedbackLimiter = rateLimit({
+  windowMs: readLimitEnv("RATE_LIMIT_FEEDBACK_WINDOW_MS", 15 * 60 * 1000),
+  max: readLimitEnv("RATE_LIMIT_FEEDBACK_MAX", isTestEnv ? 200 : 15),
+  keyGenerator: userOrIpKey,
+  validate: false,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: rateLimitPayload("Too many feedback submissions. Please try again later.")
+});
+
 module.exports = {
   authLimiter,
   twoFactorLimiter,
@@ -91,5 +101,6 @@ module.exports = {
   writeLimiter,
   uploadLimiter,
   mcpAiLimiter,
+  feedbackLimiter,
   apiLimiter: writeLimiter
 };

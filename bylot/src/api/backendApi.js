@@ -170,8 +170,7 @@ export const SAMPLE_PRODUCTS = [
 
 // ---------- in-memory token management & 401 refresh queue ----------
 let inMemoryAccessToken = null;
-let isRefreshing = false;
-let refreshSubscribers = [];
+let inFlightSilentRefresh = null;
 
 export function setAccessToken(token) {
     inMemoryAccessToken = token || null;
@@ -179,15 +178,6 @@ export function setAccessToken(token) {
 
 export function getAccessToken() {
     return inMemoryAccessToken;
-}
-
-function subscribeTokenRefresh(cb) {
-    refreshSubscribers.push(cb);
-}
-
-function onRefreshed(newToken) {
-    refreshSubscribers.forEach(cb => cb(newToken));
-    refreshSubscribers = [];
 }
 
 const DEFAULT_REQUEST_TIMEOUT_MS = Number(import.meta.env?.VITE_API_TIMEOUT_MS || 8000);
@@ -238,7 +228,7 @@ async function fetchWithTimeout(url, options = {}, timeoutMs = DEFAULT_REQUEST_T
     }
 }
 
-export async function silentRefresh() {
+async function performSingleRefreshRequest() {
     try {
         const response = await fetchWithTimeout(`${API_BASE_URL}/api/auth/refresh-token`, {
             method: 'POST',
@@ -250,7 +240,9 @@ export async function silentRefresh() {
             }
         }, 8000);
         if (!response.ok) {
-            setAccessToken(null);
+            if (response.status === 401 || response.status === 403) {
+                setAccessToken(null);
+            }
             return null;
         }
         const result = await response.json();
@@ -261,9 +253,32 @@ export async function silentRefresh() {
         }
         return null;
     } catch {
-        setAccessToken(null);
         return null;
     }
+}
+
+export async function silentRefresh() {
+    // Coalesce concurrent refresh calls (StrictMode double-mount, simultaneous 401s)
+    // so rotating refresh tokens are never submitted twice in parallel.
+    if (inFlightSilentRefresh) {
+        return inFlightSilentRefresh;
+    }
+
+    const executeRefresh = () => {
+        if (typeof navigator !== 'undefined' && navigator.locks?.request) {
+            // Serialize refresh-token cookie rotation across open browser tabs on the same origin
+            return navigator.locks.request('bylot_refresh_lock', performSingleRefreshRequest);
+        }
+        return performSingleRefreshRequest();
+    };
+
+    inFlightSilentRefresh = Promise.resolve()
+        .then(executeRefresh)
+        .finally(() => {
+            inFlightSilentRefresh = null;
+        });
+
+    return inFlightSilentRefresh;
 }
 
 function extractFilenameFromDisposition(disposition) {
@@ -314,40 +329,12 @@ async function rawApiFetch(path, options = {}, isRetry = false) {
         normalizedPath === '/api/v1/register';
 
     if (response.status === 401 && !isRetry && !isAuthEndpoint) {
-        if (!isRefreshing) {
-            isRefreshing = true;
-            try {
-                const refreshedUser = await silentRefresh();
-                if (refreshedUser && inMemoryAccessToken) {
-                    isRefreshing = false;
-                    onRefreshed(inMemoryAccessToken);
-                    return rawApiFetch(path, options, true);
-                }
-                isRefreshing = false;
-                onRefreshed(null);
-                if (typeof window !== 'undefined') {
-                    window.dispatchEvent(new CustomEvent('auth:expired'));
-                }
-            } catch (err) {
-                isRefreshing = false;
-                onRefreshed(null);
-                if (typeof window !== 'undefined') {
-                    window.dispatchEvent(new CustomEvent('auth:expired'));
-                }
-                throw err;
-            }
-        } else {
-            return new Promise((resolve, reject) => {
-                subscribeTokenRefresh((newToken) => {
-                    if (newToken) {
-                        resolve(rawApiFetch(path, options, true));
-                    } else {
-                        const expiredErr = new Error('Session expired. Please log in again.');
-                        expiredErr.status = 401;
-                        reject(expiredErr);
-                    }
-                });
-            });
+        const refreshedUser = await silentRefresh();
+        if (refreshedUser && inMemoryAccessToken) {
+            return rawApiFetch(path, options, true);
+        }
+        if (typeof window !== 'undefined') {
+            window.dispatchEvent(new CustomEvent('auth:expired'));
         }
     }
 

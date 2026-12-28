@@ -39,6 +39,10 @@ router.get("/products/deleted", controller.getDeletedProducts);
 router.patch("/products/:id/status", validators.idParam, validators.productStatus, validate, controller.updateProductStatus);
 router.delete("/products/:id", validators.idParam, validate, controller.deleteProduct);
 const archiveController = require("../controllers/reportArchiveController");
+const feedbackController = require("../controllers/feedbackController");
+
+// Admin Web App Feedback & Problem Reports
+router.get("/feedback", feedbackController.getFeedbackSubmissions);
 
 // Admin Complaints / Disputes Management (user reports against products)
 router.get("/reports", controller.getReports);

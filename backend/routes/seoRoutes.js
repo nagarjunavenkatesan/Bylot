@@ -11,6 +11,7 @@ const STATIC_PAGES = [
   { loc: "/browse", priority: "0.9", changefreq: "hourly" },
   { loc: "/about", priority: "0.6", changefreq: "monthly" },
   { loc: "/contact", priority: "0.6", changefreq: "monthly" },
+  { loc: "/feedback", priority: "0.6", changefreq: "monthly" },
   { loc: "/faq", priority: "0.7", changefreq: "weekly" },
   { loc: "/terms", priority: "0.4", changefreq: "monthly" },
   { loc: "/privacy", priority: "0.4", changefreq: "monthly" },

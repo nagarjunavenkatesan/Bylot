@@ -34,7 +34,7 @@ function cookieCsrfProtection(req, res, next) {
     return next(new AppError("Cross-Site Request Forgery blocked: Malformed origin/referer header", 403));
   }
 
-  const isLocalDev = /^https?:\/\/(localhost|127\.0\.0\.1|10\.\d+|192\.168\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+)(:\d+)?$/i.test(parsedOrigin);
+  const isLocalDev = /^https?:\/\/(localhost|127\.0\.0\.1|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+)(:\d+)?$/i.test(parsedOrigin);
   const isAllowed = env.corsOrigins.includes(parsedOrigin) || (env.nodeEnv !== "production" && isLocalDev);
 
   if (!isAllowed) {

@@ -13,6 +13,7 @@ import {
   fetchProductsPage,
   getAccessToken,
   setAccessToken,
+  silentRefresh,
 } from './backendApi.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -276,6 +277,35 @@ test('fetchProductsPage and fetchNearbyProductsPage return normalized items with
     assert.equal(nearbyPage.meta.total, 15);
   } finally {
     clearApiCache();
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('silentRefresh coalesces concurrent refresh calls into one single request', async () => {
+  const originalFetch = globalThis.fetch;
+  let refreshCalls = 0;
+
+  setAccessToken(null);
+  globalThis.fetch = async (url) => {
+    if (String(url).includes('/api/auth/refresh-token')) {
+      refreshCalls += 1;
+      await new Promise((r) => setTimeout(r, 20));
+      return makeJsonResponse({
+        success: true,
+        data: { accessToken: 'coalesced-access-token', user: { id: 5, role: 'customer', phone: '9876543210' } },
+      });
+    }
+    return makeJsonResponse({ success: false }, 404);
+  };
+
+  try {
+    const [u1, u2] = await Promise.all([silentRefresh(), silentRefresh()]);
+    assert.equal(refreshCalls, 1);
+    assert.equal(u1?.id, 5);
+    assert.equal(u2?.id, 5);
+    assert.equal(getAccessToken(), 'coalesced-access-token');
+  } finally {
+    setAccessToken(null);
     globalThis.fetch = originalFetch;
   }
 });

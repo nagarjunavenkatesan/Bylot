@@ -1037,19 +1037,62 @@ tr.row-selected {
     box-shadow: 0 2px 8px rgba(99, 102, 241, 0.35);
 }
 
-/* ── Expired Products Grid ────────────────────────────────── */
+/* ── Expired Products Grid (Amazon/Flipkart compact card sizing) ─── */
 .admin-expired-cards-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
-    gap: 1.5rem;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.65rem;
     width: 100%;
     box-sizing: border-box;
 }
 
-@media (max-width: 640px) {
+.admin-expired-cards-grid > * {
+    min-width: 0;
+}
+
+@media (min-width: 768px) {
     .admin-expired-cards-grid {
-        grid-template-columns: 1fr;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 1.15rem;
+    }
+}
+
+@media (min-width: 1024px) {
+    .admin-expired-cards-grid {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
         gap: 1.25rem;
+    }
+}
+
+@media (max-width: 768px) {
+    .admin-expired-cards-grid .card-tilt-wrapper,
+    .admin-expired-cards-grid .card-inner-3d {
+        transform: none !important;
+        height: 100%;
+    }
+
+    .admin-expired-cards-grid .listing-image-container {
+        height: 125px !important;
+    }
+
+    .admin-expired-cards-grid .admin-card-top-header {
+        padding: 0.45rem 0.55rem;
+        gap: 0.35rem;
+    }
+
+    .admin-expired-cards-grid .admin-card-select-label {
+        font-size: 0.72rem;
+    }
+
+    .admin-expired-cards-grid .admin-product-id {
+        font-size: 0.62rem;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        max-width: 75px;
+    }
+
+    .admin-expired-cards-grid .listing-details {
+        padding: 0.55rem 0.6rem !important;
     }
 }
 

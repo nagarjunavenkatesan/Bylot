@@ -353,5 +353,32 @@ describe("Authentication and Access Control Tests", () => {
       googleAuthService.verifyGoogleIdToken = origVerify;
     }
   });
+
+  test("Refresh token cookie succeeds across local Wi-Fi LAN origins in non-production while blocking private IPs in production", async () => {
+    const email = `lan_refresh_${Date.now()}@example.com`;
+    testEmails.push(email);
+    await createTestUser({ email, password: "StrongPassword123!" });
+
+    const loginRes = await request(app)
+      .post("/api/auth/login")
+      .set("Origin", "http://10.184.233.92:5173")
+      .send({ email, password: "StrongPassword123!" });
+
+    expect(loginRes.status).toBe(200);
+    const cookies = loginRes.headers["set-cookie"] || [];
+    const refreshCookie = cookies.find((c) => c.startsWith("refreshToken="));
+    expect(refreshCookie).toBeTruthy();
+
+    const refreshRes = await request(app)
+      .post("/api/auth/refresh-token")
+      .set("Origin", "http://10.184.233.92:5173")
+      .set("X-Requested-With", "bylot")
+      .set("Cookie", refreshCookie.split(";")[0])
+      .send({});
+
+    expect(refreshRes.status).toBe(200);
+    expect(refreshRes.body.data.accessToken).toBeTruthy();
+    expect(refreshRes.body.data.user.email).toBe(email);
+  });
 });
 

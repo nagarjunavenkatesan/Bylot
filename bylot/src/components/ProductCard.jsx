@@ -1,4 +1,5 @@
 import React, { memo, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
 import Card from './Card';
 import { FaTrash, FaEdit, FaFlag } from 'react-icons/fa';
@@ -255,8 +256,8 @@ const ProductCard = ({ product, isOwner, onDelete, isAdmin, onAdminDelete, topHe
                                     </button>
                                 </div>
 
-                                {/* Delete Confirmation Modal */}
-                                {showDeleteModal && (
+                                {/* Delete Confirmation Modal (portaled to document.body so card transforms never trap it) */}
+                                {showDeleteModal && typeof document !== 'undefined' && createPortal(
                                     <div
                                         className="delete-item-modal-overlay"
                                         onClick={(e) => {
@@ -267,12 +268,10 @@ const ProductCard = ({ product, isOwner, onDelete, isAdmin, onAdminDelete, topHe
                                         role="presentation"
                                         style={{
                                             position: 'fixed',
-                                            top: 0,
-                                            left: 0,
-                                            right: 0,
-                                            bottom: 0,
-                                            backgroundColor: 'rgba(0, 0, 0, 0.65)',
-                                            backdropFilter: 'blur(3px)',
+                                            inset: 0,
+                                            backgroundColor: 'rgba(15, 23, 42, 0.7)',
+                                            backdropFilter: 'blur(4px)',
+                                            WebkitBackdropFilter: 'blur(4px)',
                                             display: 'flex',
                                             alignItems: 'center',
                                             justifyContent: 'center',
@@ -287,20 +286,20 @@ const ProductCard = ({ product, isOwner, onDelete, isAdmin, onAdminDelete, topHe
                                             aria-modal="true"
                                             aria-labelledby={`delete-modal-title-${product.id}`}
                                             style={{
-                                                background: 'var(--card-bg, #ffffff)',
-                                                color: 'var(--text-color, #1a1a1a)',
-                                                borderRadius: '12px',
+                                                background: 'var(--bg-solid, #ffffff)',
+                                                color: 'var(--text-main, #0f172a)',
+                                                borderRadius: '14px',
                                                 padding: '1.5rem',
                                                 maxWidth: '420px',
                                                 width: '100%',
-                                                boxShadow: '0 20px 25px -5px rgba(0, 0, 0, 0.25)',
-                                                border: '1px solid var(--border-color, #e5e7eb)'
+                                                boxShadow: '0 20px 25px -5px rgba(0, 0, 0, 0.35)',
+                                                border: '1px solid var(--border, #e5e7eb)'
                                             }}
                                         >
-                                            <h3 id={`delete-modal-title-${product.id}`} style={{ margin: '0 0 0.75rem 0', fontSize: '1.15rem', fontWeight: 600 }}>
+                                            <h3 id={`delete-modal-title-${product.id}`} style={{ margin: '0 0 0.75rem 0', fontSize: '1.15rem', fontWeight: 700, color: 'var(--text-main, #0f172a)' }}>
                                                 Are you sure you want to delete this item?
                                             </h3>
-                                            <p style={{ margin: '0 0 1.25rem 0', color: 'var(--text-muted, #64748b)', fontSize: '0.9rem', lineHeight: 1.5 }}>
+                                            <p style={{ margin: '0 0 1.25rem 0', color: 'var(--text-muted, #475569)', fontSize: '0.92rem', lineHeight: 1.55 }}>
                                                 "{product.name}" will be removed from active marketplace listings. Its historical data will be preserved in encrypted 30-day reports.
                                             </p>
                                             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.75rem' }}>
@@ -328,7 +327,8 @@ const ProductCard = ({ product, isOwner, onDelete, isAdmin, onAdminDelete, topHe
                                                 </button>
                                             </div>
                                         </div>
-                                    </div>
+                                    </div>,
+                                    document.body
                                 )}
                             </>
                         );

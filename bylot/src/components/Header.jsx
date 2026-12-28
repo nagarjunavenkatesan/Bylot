@@ -72,6 +72,7 @@ const Header = ({ theme, toggleTheme }) => {
                 <nav ref={navRef} className={`nav ${isMenuOpen ? 'nav-open' : ''}`} id="main-nav">
                     <Link to="/" className="nav-link" onClick={() => setIsMenuOpen(false)}>Home</Link>
                     <Link to="/about" className="nav-link" onClick={() => setIsMenuOpen(false)}>About Us</Link>
+                    <Link to="/feedback" className="nav-link" onClick={() => setIsMenuOpen(false)}>Feedback</Link>
                     <Link to={user ? "/sell" : "/login"} className="nav-link" onClick={() => setIsMenuOpen(false)}>Sell</Link>
                     {sellerApproved && (
                         <Link to="/seller/orders" className="nav-link" onClick={() => setIsMenuOpen(false)}>Seller orders</Link>

@@ -21,59 +21,45 @@ test('Terms & Conditions SEO metadata matches requirements', () => {
   assert.equal(seo.noindex, false);
 });
 
-test('Terms.jsx content contains all required sections and copy', () => {
+test('Terms.jsx content contains all 14 required sections and acceptance copy', () => {
   const termsPath = path.resolve(__dirname, '../pages/Terms.jsx');
   assert.ok(fs.existsSync(termsPath), 'Terms.jsx must exist');
   const content = fs.readFileSync(termsPath, 'utf8');
 
-  // Title and Date
-  assert.ok(content.includes('Terms &amp; Conditions') || content.includes('Terms & Conditions'));
-  assert.ok(content.includes('Last Updated: 30 October 2026'));
+  assert.ok(content.includes('Terms and Conditions'));
+  assert.ok(content.includes('https://bylot.in'));
 
-  // Preamble
-  assert.ok(content.includes('Welcome to <strong>Bylot</strong>, a hyperlocal marketplace that connects buyers and sellers.'));
-  assert.ok(content.includes('By accessing or using Bylot, you agree to the following terms:'));
-
-  // 12 Sections
   const requiredSections = [
-    '1. Use of Bylot',
-    '2. Sellers',
-    '3. Buyers',
-    '4. Transactions',
-    '5. Prohibited Content',
-    '6. Product Removal',
-    '7. User Conduct',
-    '8. Privacy',
-    '9. Platform Availability',
-    '10. Changes',
-    '11. Governing Law',
-    '12. Contact'
+    '1. Introduction',
+    '2. User Accounts',
+    '3. Seller Responsibilities',
+    '4. Buyer Responsibilities',
+    '5. BYLOT Services and Limitation of Liability',
+    '6. Payments and Delivery',
+    '7. Prohibited Activities',
+    '8. Privacy and Data Protection',
+    '9. Account Suspension and Termination',
+    '10. Intellectual Property',
+    '11. Third-Party Services',
+    '12. Changes to Terms and Conditions',
+    '13. Governing Law and Jurisdiction',
+    '14. Contact Information',
+    'Acceptance of Terms'
   ];
 
   for (const section of requiredSections) {
     assert.ok(content.includes(section), `Terms.jsx must include section "${section}"`);
   }
 
-  // Exact section copy highlights
-  assert.ok(content.includes('You must provide accurate information and use Bylot only for lawful purposes.'));
-  assert.ok(content.includes('Sellers are responsible for the accuracy, legality, condition, availability, and ownership of the products they list.'));
-  assert.ok(content.includes('Buyers should verify product details, seller information, price, condition, and availability before completing any transaction.'));
-  assert.ok(content.includes('does not currently process payments'));
-  assert.ok(content.includes('Illegal, stolen, counterfeit, fraudulent, misleading, or otherwise prohibited products and content are not allowed.'));
-  assert.ok(content.includes('Bylot may remove or restrict listings that violate these Terms or applicable laws.'));
-  assert.ok(content.includes('Users must not misuse the Platform, attempt unauthorized access, commit fraud, upload malicious content, or interfere with Bylot\'s systems or security.'));
+  assert.ok(content.includes('BYLOT is a digital platform that connects local sellers and customers.'));
+  assert.ok(content.includes('Users must be at least 18 years old to create an account independently.'));
+  assert.ok(content.includes('BYLOT does not currently provide payment processing or delivery services.'));
   assert.ok(content.includes('<Link to="/privacy"'));
-  assert.ok(content.includes('We work to keep Bylot reliable, but we do not guarantee uninterrupted or error-free service.'));
-  assert.ok(content.includes('We may update these Terms or Platform features from time to time.'));
-  assert.ok(content.includes('laws of <strong>India</strong>'));
-  assert.ok(content.includes('official contact information provided on Bylot.'));
-
-  // Closing acceptance & copyright
-  assert.ok(content.includes('By using Bylot, you acknowledge that you have read and agreed to these Terms &amp; Conditions.'));
-  assert.ok(content.includes('&copy; 2026 Bylot. All rights reserved.'));
+  assert.ok(content.includes('These Terms and Conditions are governed by the laws of India.'));
+  assert.ok(content.includes('Discover Nearby Products. Enjoy Better Discounts!'));
 });
 
-test('Footer.jsx includes link to /terms with label Terms & Conditions', () => {
+test('Footer.jsx includes links to /terms and /feedback', () => {
   const footerPath = path.resolve(__dirname, '../components/Footer.jsx');
   assert.ok(fs.existsSync(footerPath), 'Footer.jsx must exist');
   const content = fs.readFileSync(footerPath, 'utf8');
@@ -86,22 +72,30 @@ test('Footer.jsx includes link to /terms with label Terms & Conditions', () => {
     content.includes('Terms &amp; Conditions') || content.includes('Terms & Conditions'),
     'Footer link label must be Terms & Conditions'
   );
+  assert.ok(
+    content.includes('<Link to="/feedback"') || content.includes('<Link to=\'/feedback\''),
+    'Footer must contain link to /feedback'
+  );
 });
 
-test('App.jsx configures /terms route', () => {
+test('App.jsx configures /terms and /feedback routes', () => {
   const appPath = path.resolve(__dirname, '../App.jsx');
   assert.ok(fs.existsSync(appPath), 'App.jsx must exist');
   const content = fs.readFileSync(appPath, 'utf8');
 
   assert.ok(content.includes('path="/terms"'), 'App.jsx must configure path="/terms"');
   assert.ok(content.includes('import(\'./pages/Terms\')') || content.includes('import("./pages/Terms")'), 'App.jsx must import Terms page');
+  assert.ok(content.includes('path="/feedback"'), 'App.jsx must configure path="/feedback"');
+  assert.ok(content.includes('import(\'./pages/Feedback\')') || content.includes('import("./pages/Feedback")'), 'App.jsx must import Feedback page');
 });
 
 test('Production app.js recognizes /terms as a valid static route', () => {
-  const appServerPath = path.resolve(__dirname, '../../app.js');
-  assert.ok(fs.existsSync(appServerPath), 'app.js must exist');
-  const content = fs.readFileSync(appServerPath, 'utf8');
+  const appJsPath = path.resolve(__dirname, '../../../backend/app.js');
+  const seoRendererPath = path.resolve(__dirname, '../../../backend/services/seoRenderer.js');
+  const appJsContent = fs.readFileSync(appJsPath, 'utf8');
+  const seoContent = fs.readFileSync(seoRendererPath, 'utf8');
 
-  assert.ok(content.includes('"/terms"'), 'validStaticRoutes must include "/terms"');
+  assert.ok(seoContent.includes('"/terms"'), 'seoRenderer.js VALID_STATIC_PAGES must include "/terms"');
+  assert.ok(seoContent.includes('"/feedback"'), 'seoRenderer.js VALID_STATIC_PAGES must include "/feedback"');
+  assert.ok(appJsContent.includes('validateAndGetPageSeo'), 'backend app.js must delegate route validation to seoRenderer');
 });
-

@@ -114,7 +114,7 @@ const rawCors = [
 let corsOrigins = Array.from(new Set(rawCors));
 if (isProduction) {
   // Disallow localhost and private IP addresses in production CORS
-  corsOrigins = corsOrigins.filter(o => !/^https?:\/\/(localhost|127\.0\.0\.1|10\.\d+|192\.168\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+)(:\d+)?$/i.test(o));
+  corsOrigins = corsOrigins.filter(o => !/^https?:\/\/(localhost|127\.0\.0\.1|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+)(:\d+)?$/i.test(o));
   if (corsOrigins.length === 0) {
     throw new Error("[FATAL] CORS_ORIGINS is empty in production. Production must fail closed.");
   }

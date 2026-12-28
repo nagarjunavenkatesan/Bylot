@@ -22,6 +22,7 @@ const VALID_STATIC_PAGES = [
   "/browse",
   "/about",
   "/contact",
+  "/feedback",
   "/faq",
   "/terms",
   "/privacy"
@@ -95,6 +96,7 @@ async function validateAndGetPageSeo(reqPath, query = {}) {
     const titleMap = {
       "/about": "About Us – India's Hyperlocal Discount Marketplace | Bylot",
       "/contact": "Contact Us – Customer Support & Partnerships | Bylot",
+      "/feedback": "Feedback & Report a Problem | Bylot Marketplace",
       "/faq": "Frequently Asked Questions | Bylot Marketplace",
       "/terms": "Terms & Conditions | Bylot",
       "/privacy": "Privacy Policy & Data Security | Bylot"

@@ -14,7 +14,7 @@
   box-sizing: border-box;
 }
 
-@media (max-width: 359px) {
+@media (max-width: 319px) {
   .grid,
   .listings-grid {
     grid-template-columns: 1fr !important;
@@ -22,7 +22,7 @@
   }
 }
 
-@media (min-width: 360px) {
+@media (min-width: 320px) {
   .grid,
   .listings-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));

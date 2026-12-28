@@ -48,6 +48,35 @@ async function authenticate(req, res, next) {
   }
 }
 
+async function optionalAuthenticate(req, res, next) {
+  try {
+    const header = req.headers.authorization || "";
+    const token = header.startsWith("Bearer ") ? header.slice(7) : null;
+    if (!token) {
+      return next();
+    }
+    if (await tokenBlacklist.isBlacklistedAsync(token)) {
+      return next();
+    }
+    const payload = verifyAccessToken(token);
+    const [rows] = await pool.execute(
+      "SELECT id, name, email, phone, role, profile_image, status, token_version FROM users WHERE id = ? LIMIT 1",
+      [payload.sub]
+    );
+    const user = rows[0];
+    if (user && user.status === "active") {
+      const tokenVersionInPayload = payload.token_version !== undefined ? payload.token_version : payload.tokenVersion;
+      if (tokenVersionInPayload === undefined || user.token_version === undefined || tokenVersionInPayload === user.token_version) {
+        req.user = user;
+        req.token = token;
+      }
+    }
+  } catch {
+    // Guest fallback when optional token is missing or invalid
+  }
+  return next();
+}
+
 function authorize(...roles) {
   return async (req, res, next) => {
     if (!req.user || !roles.includes(req.user.role)) {
@@ -75,5 +104,6 @@ function authorize(...roles) {
 
 module.exports = {
   authenticate,
+  optionalAuthenticate,
   authorize
 };
