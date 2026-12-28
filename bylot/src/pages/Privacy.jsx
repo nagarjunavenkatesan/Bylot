@@ -148,7 +148,7 @@ const Privacy = () => {
                             BYLOT &ndash; Your Privacy, Our Priority!
                         </p>
                         <p style={{ color: 'var(--text-muted)', fontSize: '0.92rem', fontWeight: 600 }}>
-                            &copy; {new Date().getFullYear()} BYLOT. All rights reserved.
+                            &copy; {Math.max(2027, new Date().getFullYear())} BYLOT. All rights reserved.
                         </p>
                     </div>
                 </div>

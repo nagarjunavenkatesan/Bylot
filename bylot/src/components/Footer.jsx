@@ -53,7 +53,7 @@ const Footer = () => {
             </div>
 
             <div className="footer-bottom" style={{ borderTop: '1px solid var(--border)', padding: '1.5rem 1rem', textAlign: 'center', fontSize: '0.9rem', color: 'var(--text-muted)' }}>
-                <p>&copy; {new Date().getFullYear()} Bylot. All rights reserved. Reducing food waste across India.</p>
+                <p>&copy; {Math.max(2027, new Date().getFullYear())} Bylot. All rights reserved. Reducing food waste across India.</p>
             </div>
         </footer>
     );
