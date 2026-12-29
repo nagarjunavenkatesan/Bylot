@@ -267,18 +267,10 @@ const Login = () => {
                         </button>
                     </form>
 
-                    <div style={{ marginTop: '1.25rem', textAlign: 'center', display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
-                        <div>
-                            <Link to="/reset-password" style={{ color: 'var(--text-muted)', fontSize: '0.88rem', textDecoration: 'none' }}>
-                                Forgot your password?
-                            </Link>
-                        </div>
-                        <p style={{ color: 'var(--text-muted)', fontSize: '0.92rem', margin: 0 }}>
-                            Don't have an account?{' '}
-                            <Link to="/register" style={{ color: 'var(--primary)', fontWeight: '700', textDecoration: 'none' }}>
-                                Create an Account
-                            </Link>
-                        </p>
+                    <div style={{ marginTop: '1.25rem', textAlign: 'center' }}>
+                        <Link to="/reset-password" style={{ color: 'var(--text-muted)', fontSize: '0.88rem', textDecoration: 'none' }}>
+                            Forgot your password?
+                        </Link>
                     </div>
 
                     <div style={{
