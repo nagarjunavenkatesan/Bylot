@@ -39,12 +39,17 @@ const Header = ({ theme, toggleTheme }) => {
         const onKey = (e) => {
             if (e.key === 'Escape') setIsMenuOpen(false);
         };
+        const prevOverflow = document.body.style.overflow;
+        document.body.style.overflow = 'hidden';
         document.addEventListener('keydown', onKey);
-        return () => document.removeEventListener('keydown', onKey);
+        return () => {
+            document.body.style.overflow = prevOverflow;
+            document.removeEventListener('keydown', onKey);
+        };
     }, [isMenuOpen]);
 
     return (
-        <header className="header">
+        <header className={`header ${isMenuOpen ? 'menu-open' : ''}`}>
             {isMenuOpen && (
                 <button
                     type="button"
