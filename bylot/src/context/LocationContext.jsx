@@ -3,13 +3,16 @@ import React, { createContext, useContext, useState, useEffect, useCallback, use
 const LocationContext = createContext(null);
 
 export const PRESET_CITIES = [
-    { name: 'Bangalore', latitude: 12.9716, longitude: 77.5946 },
-    { name: 'Mumbai',    latitude: 19.0760, longitude: 72.8777 },
-    { name: 'Delhi',     latitude: 28.6139, longitude: 77.2090 },
-    { name: 'Chennai',   latitude: 13.0827, longitude: 80.2707 },
-    { name: 'Kolkata',   latitude: 22.5726, longitude: 88.3639 },
-    { name: 'Hyderabad', latitude: 17.3850, longitude: 78.4867 },
-    { name: 'Pune',      latitude: 18.5204, longitude: 73.8567 }
+    { name: 'Chennai',         latitude: 13.0827, longitude: 80.2707 },
+    { name: 'Coimbatore',      latitude: 11.0168, longitude: 76.9558 },
+    { name: 'Madurai',         latitude: 9.9252,  longitude: 78.1198 },
+    { name: 'Tiruchirappalli', latitude: 10.7905, longitude: 78.7047 },
+    { name: 'Salem',           latitude: 11.6643, longitude: 78.1460 },
+    { name: 'Tirunelveli',     latitude: 8.7139,  longitude: 77.7567 },
+    { name: 'Erode',           latitude: 11.3410, longitude: 77.7172 },
+    { name: 'Vellore',         latitude: 12.9165, longitude: 79.1325 },
+    { name: 'Thanjavur',       latitude: 10.7870, longitude: 79.1378 },
+    { name: 'Thoothukudi',     latitude: 8.7642,  longitude: 78.1348 }
 ];
 
 function getInitialLocationState() {

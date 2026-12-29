@@ -31,12 +31,16 @@ const FALLBACK_CATEGORY_SLUGS = [
 ];
 
 const FALLBACK_LOCATION_SLUGS = [
-  "bengaluru",
   "chennai",
   "coimbatore",
+  "madurai",
   "trichy",
-  "mumbai",
-  "hyderabad"
+  "salem",
+  "tirunelveli",
+  "erode",
+  "vellore",
+  "thanjavur",
+  "thoothukudi"
 ];
 
 // ── Master Sitemap Index (/sitemap.xml) ──────────────────────────────────

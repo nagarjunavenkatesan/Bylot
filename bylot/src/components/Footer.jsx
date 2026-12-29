@@ -30,11 +30,11 @@ const Footer = () => {
                 </div>
 
                 <div className="footer-section">
-                    <h4>Hyperlocal Locations</h4>
+                    <h4>Tamil Nadu Locations</h4>
                     <ul style={{ listStyle: 'none', padding: 0, margin: 0, display: 'grid', gap: '0.4rem' }}>
-                        <li><Link to="/location/bengaluru" style={{ color: 'inherit', textDecoration: 'none' }}>Bengaluru Stores</Link></li>
                         <li><Link to="/location/chennai" style={{ color: 'inherit', textDecoration: 'none' }}>Chennai Stores</Link></li>
                         <li><Link to="/location/coimbatore" style={{ color: 'inherit', textDecoration: 'none' }}>Coimbatore Stores</Link></li>
+                        <li><Link to="/location/madurai" style={{ color: 'inherit', textDecoration: 'none' }}>Madurai Stores</Link></li>
                         <li><Link to="/location/trichy" style={{ color: 'inherit', textDecoration: 'none' }}>Trichy Stores</Link></li>
                     </ul>
                 </div>

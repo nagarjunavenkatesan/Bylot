@@ -14,7 +14,7 @@ WHERE TABLE_SCHEMA = DATABASE()
   AND TABLE_NAME = 'products'
   AND CONSTRAINT_NAME = 'chk_products_selling_price';
 
-SET @stmt1 = IF(@chk1 > 0, 'ALTER TABLE products DROP CHECK chk_products_selling_price', 'SELECT 1');
+SET @stmt1 = IF(@chk1 > 0, 'ALTER TABLE products DROP CONSTRAINT chk_products_selling_price', 'SELECT 1');
 PREPARE s1 FROM @stmt1;
 EXECUTE s1;
 DEALLOCATE PREPARE s1;
@@ -26,7 +26,7 @@ WHERE TABLE_SCHEMA = DATABASE()
   AND TABLE_NAME = 'products'
   AND CONSTRAINT_NAME = 'chk_products_stock_quantity';
 
-SET @stmt2 = IF(@chk2 > 0, 'ALTER TABLE products DROP CHECK chk_products_stock_quantity', 'SELECT 1');
+SET @stmt2 = IF(@chk2 > 0, 'ALTER TABLE products DROP CONSTRAINT chk_products_stock_quantity', 'SELECT 1');
 PREPARE s2 FROM @stmt2;
 EXECUTE s2;
 DEALLOCATE PREPARE s2;
@@ -38,7 +38,7 @@ WHERE TABLE_SCHEMA = DATABASE()
   AND TABLE_NAME = 'products'
   AND CONSTRAINT_NAME = 'chk_products_mrp';
 
-SET @stmt3 = IF(@chk3 > 0, 'ALTER TABLE products DROP CHECK chk_products_mrp', 'SELECT 1');
+SET @stmt3 = IF(@chk3 > 0, 'ALTER TABLE products DROP CONSTRAINT chk_products_mrp', 'SELECT 1');
 PREPARE s3 FROM @stmt3;
 EXECUTE s3;
 DEALLOCATE PREPARE s3;

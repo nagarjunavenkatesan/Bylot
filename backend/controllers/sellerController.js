@@ -9,7 +9,7 @@ const { findProductById } = require("../models/productModel");
 const { publicFileUrl, deleteUploadedImagePair } = require("../middleware/uploadMiddleware");
 const { clearHotCache } = require("./productController");
 const { appCache } = require("../utils/cache");
-const { isValidStateOrUT, resolveCanonicalState } = require("../config/indiaLocations");
+const { isServiceAvailableState, resolveServiceState } = require("../config/indiaLocations");
 const auditLogger = require("../security/auditLogger");
 
 async function requireSeller(userId) {
@@ -190,12 +190,12 @@ const addProduct = asyncHandler(async (req, res) => {
     imageUrl = body.image;
   }
 
-  let canonicalState = null;
-  if (body.state) {
-    if (!isValidStateOrUT(body.state)) {
-      throw new AppError("Invalid State or Union Territory. Please select a valid Indian State or UT.", 400);
+  let canonicalState = "Tamil Nadu";
+  if (body.state !== undefined && body.state !== null && String(body.state).trim() !== "") {
+    if (!isServiceAvailableState(body.state)) {
+      throw new AppError("Bylot service is currently available only in Tamil Nadu.", 400);
     }
-    canonicalState = resolveCanonicalState(body.state);
+    canonicalState = resolveServiceState(body.state);
   }
   const country = body.country ? String(body.country).trim() : "India";
   const district = body.district ? String(body.district).trim().slice(0, 100) : null;
@@ -254,6 +254,13 @@ const addProduct = asyncHandler(async (req, res) => {
 
 const upsertSellerProfile = asyncHandler(async (req, res) => {
   const body = req.body;
+  let sellerState = "Tamil Nadu";
+  if (body.state !== undefined && body.state !== null && String(body.state).trim() !== "") {
+    if (!isServiceAvailableState(body.state)) {
+      throw new AppError("Bylot service is currently available only in Tamil Nadu.", 400);
+    }
+    sellerState = resolveServiceState(body.state);
+  }
   const existing = await findSellerByUserId(req.user.id);
 
   if (existing) {
@@ -273,7 +280,7 @@ const upsertSellerProfile = asyncHandler(async (req, res) => {
         body.addressLine1 || null,
         body.addressLine2 || null,
         body.city || null,
-        body.state || null,
+        sellerState,
         body.postalCode || null,
         body.country || "India",
         body.latitude || null,
@@ -299,7 +306,7 @@ const upsertSellerProfile = asyncHandler(async (req, res) => {
         body.addressLine1 || null,
         body.addressLine2 || null,
         body.city || null,
-        body.state || null,
+        sellerState,
         body.postalCode || null,
         body.country || "India",
         body.latitude || null,
@@ -436,12 +443,12 @@ const editProduct = asyncHandler(async (req, res) => {
   let stateToSet = undefined;
   if (req.body.state !== undefined) {
     if (req.body.state === null || req.body.state === "") {
-      stateToSet = null;
+      stateToSet = "Tamil Nadu";
     } else {
-      if (!isValidStateOrUT(req.body.state)) {
-        throw new AppError("Invalid State or Union Territory. Please select a valid Indian State or UT.", 400);
+      if (!isServiceAvailableState(req.body.state)) {
+        throw new AppError("Bylot service is currently available only in Tamil Nadu.", 400);
       }
-      stateToSet = resolveCanonicalState(req.body.state);
+      stateToSet = resolveServiceState(req.body.state);
     }
   }
 

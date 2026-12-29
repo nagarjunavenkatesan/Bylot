@@ -1,5 +1,5 @@
 const { body, query, param } = require("express-validator");
-const { isValidStateOrUT } = require("../config/indiaLocations");
+const { isServiceAvailableState } = require("../config/indiaLocations");
 
 function isSafeImageUrl(value) {
   if (value === null || value === undefined) return true;
@@ -86,8 +86,8 @@ const createProduct = [
   }),
   body("status").optional().isIn(["active", "inactive"]),
   body("state").optional({ nullable: true }).trim().custom((value) => {
-    if (value && !isValidStateOrUT(value)) {
-      throw new Error("Invalid State or Union Territory. Must be one of the 28 Indian States or 8 Union Territories.");
+    if (value && !isServiceAvailableState(value)) {
+      throw new Error("Bylot service is currently available only in Tamil Nadu.");
     }
     return true;
   }),
@@ -129,8 +129,8 @@ const updateProduct = [
   }),
   body("status").optional().isIn(["active", "inactive"]),
   body("state").optional({ nullable: true }).trim().custom((value) => {
-    if (value && !isValidStateOrUT(value)) {
-      throw new Error("Invalid State or Union Territory. Must be one of the 28 Indian States or 8 Union Territories.");
+    if (value && !isServiceAvailableState(value)) {
+      throw new Error("Bylot service is currently available only in Tamil Nadu.");
     }
     return true;
   }),

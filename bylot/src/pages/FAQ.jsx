@@ -22,8 +22,8 @@ const FAQS_DATA = [
         answer: 'Verified local store owners and distributors register as sellers on Bylot, upload their surplus or near-expiry inventory details, set discounted pricing, and receive orders from nearby shoppers.'
     },
     {
-        question: 'Which cities does Bylot currently operate in?',
-        answer: 'Bylot currently serves key South Indian hubs including Bengaluru, Chennai, Coimbatore, and Trichy, with expanding hyperlocal coverage.'
+        question: 'Where does Bylot currently operate?',
+        answer: 'Bylot service is currently available exclusively across Tamil Nadu, including Chennai, Coimbatore, Madurai, Trichy, Salem, Tirunelveli, Erode, and Vellore.'
     }
 ];
 

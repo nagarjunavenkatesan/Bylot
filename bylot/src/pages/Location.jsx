@@ -10,11 +10,22 @@ import { locationSEO, slugToTitle, itemListSEO } from '../utils/seo';
 import NotFound from './NotFound';
 import '../styles/Browse.css';
 
-const VALID_CITIES = ['bengaluru', 'chennai', 'coimbatore', 'trichy', 'mumbai', 'hyderabad'];
+const VALID_CITIES = [
+    'chennai',
+    'coimbatore',
+    'madurai',
+    'trichy',
+    'salem',
+    'tirunelveli',
+    'erode',
+    'vellore',
+    'thanjavur',
+    'thoothukudi',
+];
 
 const Location = () => {
     const { city, category } = useParams();
-    const citySlug = (city || 'bengaluru').toLowerCase();
+    const citySlug = (city || 'chennai').toLowerCase();
     const isValidCity = VALID_CITIES.includes(citySlug);
     const cityName = slugToTitle(citySlug);
     const categoryName = category ? slugToTitle(category) : '';

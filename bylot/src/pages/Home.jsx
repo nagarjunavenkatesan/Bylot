@@ -428,7 +428,7 @@ const Home = () => {
                                 exit={{ opacity: 0, height: 0 }}
                             >
                                 <span style={{ width: '100%', fontSize: '0.85rem', fontWeight: 'bold', color: 'var(--text-muted)' }}>
-                                    Select your city to surface local deals:
+                                    Select a city in Tamil Nadu to surface local deals:
                                 </span>
                                 {PRESET_CITIES.map(city => (
                                     <button

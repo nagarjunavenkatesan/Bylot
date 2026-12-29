@@ -55,7 +55,8 @@ describe("API v1 Versioning & Backward Compatibility Contracts", () => {
     expect(locV1.status).toBe(200);
     expect(locV1.body).toEqual(locLegacy.body);
     expect(Array.isArray(locV1.body.data.regions)).toBe(true);
-    expect(locV1.body.data.totalRegions).toBe(36);
+    expect(locV1.body.data.totalRegions).toBe(1);
+    expect(locV1.body.data.regions[0].name).toBe("Tamil Nadu");
   });
 
   test("Android platform auth flow works end-to-end on /api/v1/auth/* and /api/v1/users/profile", async () => {

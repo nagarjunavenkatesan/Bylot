@@ -117,38 +117,47 @@ describe("Admin Reports & Archives + India Locations System", () => {
       expect(resolveCanonicalState("FakeState")).toBeNull();
     });
 
-    test("GET /api/locations/states returns all 36 canonical regions", async () => {
+    test("GET /api/locations/states returns Tamil Nadu only as the active service region", async () => {
       const res = await request(app).get("/api/locations/states");
       expect(res.status).toBe(200);
       expect(res.body.success).toBe(true);
-      expect(res.body.data.totalStates).toBe(28);
-      expect(res.body.data.totalUnionTerritories).toBe(8);
-      expect(res.body.data.totalRegions).toBe(36);
-      expect(Array.isArray(res.body.data.regions)).toBe(true);
+      expect(res.body.data.serviceArea).toBe("Tamil Nadu");
+      expect(res.body.data.totalStates).toBe(1);
+      expect(res.body.data.totalUnionTerritories).toBe(0);
+      expect(res.body.data.totalRegions).toBe(1);
+      expect(res.body.data.regions).toEqual([{ code: "TN", name: "Tamil Nadu", type: "state" }]);
     });
 
-    test("GET /api/locations/states/:code/districts returns canonical districts", async () => {
+    test("GET /api/locations/states/:code/districts returns Tamil Nadu districts and rejects other states", async () => {
       const res = await request(app).get("/api/locations/states/TN/districts");
       expect(res.status).toBe(200);
       expect(res.body.success).toBe(true);
       expect(res.body.data.state).toBe("Tamil Nadu");
       expect(res.body.data.districts).toContain("Chennai");
       expect(res.body.data.districts).toContain("Coimbatore");
+
+      const blockedRes = await request(app).get("/api/locations/states/KA/districts");
+      expect(blockedRes.status).toBe(400);
+      expect(blockedRes.body.success).toBe(false);
     });
 
-    test("GET /api/locations/verify confirms valid state and rejects invalid", async () => {
-      const validRes = await request(app).get("/api/locations/verify?state=Karnataka");
+    test("GET /api/locations/verify confirms Tamil Nadu and rejects other states", async () => {
+      const validRes = await request(app).get("/api/locations/verify?state=Tamil%20Nadu");
       expect(validRes.status).toBe(200);
       expect(validRes.body.data.valid).toBe(true);
-      expect(validRes.body.data.canonicalState).toBe("Karnataka");
+      expect(validRes.body.data.canonicalState).toBe("Tamil Nadu");
+
+      const otherStateRes = await request(app).get("/api/locations/verify?state=Karnataka");
+      expect(otherStateRes.status).toBe(400);
+      expect(otherStateRes.body.success).toBe(false);
 
       const invalidRes = await request(app).get("/api/locations/verify?state=InvalidState123");
       expect(invalidRes.status).toBe(400);
       expect(invalidRes.body.success).toBe(false);
     });
 
-    test("Product creation rejects arbitrary state and accepts canonical state", async () => {
-      // 1. Arbitrary state should fail
+    test("Product creation rejects non-Tamil-Nadu states and accepts Tamil Nadu", async () => {
+      // 1. Arbitrary or non-Tamil-Nadu state should fail
       const badRes = await request(app)
         .post("/api/sellers/products")
         .set("Authorization", `Bearer ${adminToken}`)
@@ -161,24 +170,39 @@ describe("Admin Reports & Archives + India Locations System", () => {
         });
       expect([400, 422]).toContain(badRes.status);
 
-      // 2. Valid state should succeed and store location
-      const goodRes = await request(app)
+      const otherStateProductRes = await request(app)
         .post("/api/sellers/products")
         .set("Authorization", `Bearer ${adminToken}`)
         .send({
-          name: "Valid Maharashtra Orange",
+          name: "Other State Orange",
           mrp: 200,
           sellingPrice: 150,
           stockQuantity: 25,
           country: "India",
           state: "Maharashtra",
           district: "Pune",
-          city: "Pune",
-          locality: "Kothrud"
+          city: "Pune"
+        });
+      expect([400, 422]).toContain(otherStateProductRes.status);
+
+      // 2. Valid Tamil Nadu state should succeed and store location
+      const goodRes = await request(app)
+        .post("/api/sellers/products")
+        .set("Authorization", `Bearer ${adminToken}`)
+        .send({
+          name: "Valid Tamil Nadu Mango",
+          mrp: 200,
+          sellingPrice: 150,
+          stockQuantity: 25,
+          country: "India",
+          state: "Tamil Nadu",
+          district: "Madurai",
+          city: "Madurai",
+          locality: "Anna Nagar"
         });
       expect(goodRes.status).toBe(201);
-      expect(goodRes.body.data.state).toBe("Maharashtra");
-      expect(goodRes.body.data.district).toBe("Pune");
+      expect(goodRes.body.data.state).toBe("Tamil Nadu");
+      expect(goodRes.body.data.district).toBe("Madurai");
       if (goodRes.body.data.id) {
         testProductIds.push(goodRes.body.data.id);
       }

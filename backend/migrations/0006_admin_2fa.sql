@@ -30,7 +30,7 @@ CREATE TABLE IF NOT EXISTS admin_2fa_challenges (
   temp_secret_encrypted TEXT NULL,
   attempts INT UNSIGNED NOT NULL DEFAULT 0,
   max_attempts INT UNSIGNED NOT NULL DEFAULT 5,
-  expires_at TIMESTAMP NOT NULL,
+  expires_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   CONSTRAINT fk_admin_challenge_user FOREIGN KEY (admin_user_id) REFERENCES users(id) ON DELETE CASCADE,
   INDEX idx_admin_challenge_lookup (challenge_id, expires_at),

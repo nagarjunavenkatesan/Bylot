@@ -49,7 +49,7 @@ describe("SEO & SPA 404 Route Handling Integration Tests", () => {
       expect(res.status).toBe(200);
       expect(res.headers["content-type"]).toMatch(/application\/xml/);
       expect(res.text).toContain("<urlset");
-      expect(res.text).toContain("https://bylot.in/location/bengaluru");
+      expect(res.text).toContain("https://bylot.in/location/chennai");
     });
 
     it("should return product sitemap partition XML", async () => {
@@ -102,10 +102,10 @@ describe("SEO & SPA 404 Route Handling Integration Tests", () => {
       expect(res.text).toContain("Groceries");
     });
 
-    it("should return HTTP 200 for valid location", async () => {
-      const res = await request(app).get("/location/bengaluru");
+    it("should return HTTP 200 for valid Tamil Nadu location", async () => {
+      const res = await request(app).get("/location/chennai");
       expect(res.status).toBe(200);
-      expect(res.text).toContain("Bengaluru");
+      expect(res.text).toContain("Chennai");
     });
 
     it("should return HTTP 503 rather than 404 when database fails during product SEO lookup", async () => {

@@ -2,38 +2,37 @@ const asyncHandler = require("../utils/asyncHandler");
 const { success } = require("../utils/apiResponse");
 const AppError = require("../utils/AppError");
 const {
-  ALL_INDIA_REGIONS,
-  INDIA_STATES,
-  INDIA_UNION_TERRITORIES,
-  isValidStateOrUT,
-  resolveCanonicalState,
+  SERVICE_REGIONS,
+  isServiceAvailableState,
+  resolveServiceState,
   getRegionDetails,
   getDistrictsForRegion
 } = require("../config/indiaLocations");
 
 /**
- * Returns all canonical 28 Indian States and 8 Union Territories.
+ * Returns active Bylot service regions (Tamil Nadu only).
  * GET /api/locations/states
  */
 const getStatesAndUTs = asyncHandler(async (req, res) => {
-  const regions = ALL_INDIA_REGIONS.map((r) => ({
+  const regions = SERVICE_REGIONS.map((r) => ({
     code: r.code,
     name: r.name,
     type: r.type
-  })).sort((a, b) => a.name.localeCompare(b.name));
+  }));
 
   res.set("Cache-Control", "public, max-age=86400");
-  return success(res, "States and Union Territories fetched successfully", {
+  return success(res, "Bylot active service regions fetched successfully", {
     country: "India",
-    totalStates: INDIA_STATES.length,
-    totalUnionTerritories: INDIA_UNION_TERRITORIES.length,
+    serviceArea: "Tamil Nadu",
+    totalStates: regions.length,
+    totalUnionTerritories: 0,
     totalRegions: regions.length,
     regions
   });
 });
 
 /**
- * Returns districts for a given State or Union Territory code/name.
+ * Returns districts for an active Bylot service state (Tamil Nadu only).
  * GET /api/locations/states/:codeOrState/districts
  */
 const getDistricts = asyncHandler(async (req, res) => {
@@ -41,7 +40,7 @@ const getDistricts = asyncHandler(async (req, res) => {
   const region = getRegionDetails(codeOrState);
 
   if (!region) {
-    throw new AppError(`Invalid State or Union Territory: '${codeOrState}'. Must be a valid Indian state or UT.`, 400);
+    throw new AppError("Bylot service is currently available only in Tamil Nadu.", 400);
   }
 
   const districts = getDistrictsForRegion(region.code);
@@ -57,7 +56,7 @@ const getDistricts = asyncHandler(async (req, res) => {
 });
 
 /**
- * Verifies whether a given state string is valid.
+ * Verifies whether a given state string is an active Bylot service region (Tamil Nadu only).
  * GET /api/locations/verify?state=...
  */
 const verifyLocation = asyncHandler(async (req, res) => {
@@ -67,16 +66,15 @@ const verifyLocation = asyncHandler(async (req, res) => {
   }
   const stateInput = rawInput.trim().slice(0, 100);
 
-  const isValid = isValidStateOrUT(stateInput);
-  if (!isValid) {
+  if (!isServiceAvailableState(stateInput)) {
     return res.status(400).json({
       success: false,
-      message: `'${stateInput}' is not a valid Indian State or Union Territory.`,
-      data: { valid: false, input: stateInput }
+      message: `Bylot service is currently available only in Tamil Nadu (requested: '${stateInput}').`,
+      data: { valid: false, input: stateInput, serviceArea: "Tamil Nadu" }
     });
   }
 
-  const canonicalName = resolveCanonicalState(stateInput);
+  const canonicalName = resolveServiceState(stateInput);
   const details = getRegionDetails(stateInput);
 
   return success(res, "State verified successfully", {
@@ -84,7 +82,8 @@ const verifyLocation = asyncHandler(async (req, res) => {
     canonicalState: canonicalName,
     code: details?.code,
     type: details?.type,
-    country: "India"
+    country: "India",
+    serviceArea: "Tamil Nadu"
   });
 });
 

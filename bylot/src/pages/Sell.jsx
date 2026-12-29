@@ -15,32 +15,17 @@ const sellSEO = pageSEO({
     keywords: 'sell surplus groceries, sell near expiry items, local business surplus marketplace',
 });
 
-const ALL_STATES_FALLBACK = [
-    { code: 'AP', name: 'Andhra Pradesh' }, { code: 'AR', name: 'Arunachal Pradesh' },
-    { code: 'AS', name: 'Assam' }, { code: 'BR', name: 'Bihar' },
-    { code: 'CG', name: 'Chhattisgarh' }, { code: 'GA', name: 'Goa' },
-    { code: 'GJ', name: 'Gujarat' }, { code: 'HR', name: 'Haryana' },
-    { code: 'HP', name: 'Himachal Pradesh' }, { code: 'JH', name: 'Jharkhand' },
-    { code: 'KA', name: 'Karnataka' }, { code: 'KL', name: 'Kerala' },
-    { code: 'MP', name: 'Madhya Pradesh' }, { code: 'MH', name: 'Maharashtra' },
-    { code: 'MN', name: 'Manipur' }, { code: 'ML', name: 'Meghalaya' },
-    { code: 'MZ', name: 'Mizoram' }, { code: 'NL', name: 'Nagaland' },
-    { code: 'OD', name: 'Odisha' }, { code: 'PB', name: 'Punjab' },
-    { code: 'RJ', name: 'Rajasthan' }, { code: 'SK', name: 'Sikkim' },
-    { code: 'TN', name: 'Tamil Nadu' }, { code: 'TS', name: 'Telangana' },
-    { code: 'TR', name: 'Tripura' }, { code: 'UP', name: 'Uttar Pradesh' },
-    { code: 'UK', name: 'Uttarakhand' }, { code: 'WB', name: 'West Bengal' },
-    { code: 'AN', name: 'Andaman and Nicobar Islands' }, { code: 'CH', name: 'Chandigarh' },
-    { code: 'DN', name: 'Dadra and Nagar Haveli and Daman and Diu' }, { code: 'DL', name: 'Delhi' },
-    { code: 'JK', name: 'Jammu and Kashmir' }, { code: 'LA', name: 'Ladakh' },
-    { code: 'LD', name: 'Lakshadweep' }, { code: 'PY', name: 'Puducherry' }
+const SERVICE_STATES_FALLBACK = [
+    { code: 'TN', name: 'Tamil Nadu' }
 ];
 
-const DISTRICTS = [
+const TAMIL_NADU_DISTRICTS = [
     'Chennai', 'Coimbatore', 'Madurai', 'Tiruchirappalli', 'Salem', 'Tirunelveli',
-    'Thanjavur', 'Vellore', 'Erode', 'Dindigul', 'Thoothukudi', 'Karur',
-    'Kanchipuram', 'Cuddalore', 'Theni', 'Namakkal', 'Sivaganga', 'Virudhunagar',
-    'Ramanathapuram', 'Other',
+    'Erode', 'Vellore', 'Thanjavur', 'Dindigul', 'Thoothukudi', 'Kanchipuram',
+    'Cuddalore', 'Karur', 'Namakkal', 'Tiruppur', 'Krishnagiri', 'Kanyakumari',
+    'Virudhunagar', 'Sivaganga', 'Ramanathapuram', 'Nagapattinam', 'Villupuram',
+    'Pudukkottai', 'Theni', 'Chengalpattu', 'Tiruvallur', 'Tiruvannamalai',
+    'Ranipet', 'Dharmapuri', 'Other',
 ];
 
 const CATEGORY_NAMES_FALLBACK = [
@@ -66,8 +51,8 @@ export default function Sell() {
     const [error, setError] = useState('');
     const [success, setSuccess] = useState('');
     const [showImagePicker, setShowImagePicker] = useState(false);
-    const [statesList, setStatesList] = useState(ALL_STATES_FALLBACK);
-    const [districtsList, setDistrictsList] = useState(DISTRICTS);
+    const [statesList, setStatesList] = useState(SERVICE_STATES_FALLBACK);
+    const [districtsList, setDistrictsList] = useState(TAMIL_NADU_DISTRICTS);
     const [categoriesList, setCategoriesList] = useState(
         CATEGORY_NAMES_FALLBACK.map(name => ({ id: null, name }))
     );
@@ -75,8 +60,16 @@ export default function Sell() {
     useEffect(() => {
         apiRequest('/api/locations/states')
             .then(data => {
-                if (data?.success && data.data?.regions) {
+                if (data?.success && Array.isArray(data.data?.regions) && data.data.regions.length > 0) {
                     setStatesList(data.data.regions);
+                }
+            })
+            .catch(() => { });
+
+        apiRequest('/api/locations/states/TN/districts')
+            .then(data => {
+                if (data?.success && data.data?.districts?.length > 0) {
+                    setDistrictsList(data.data.districts);
                 }
             })
             .catch(() => { });
@@ -268,7 +261,7 @@ export default function Sell() {
                                 />
                             </div>
                             <div className="sell-field">
-                                <label className="sell-label" htmlFor="state">State / Union Territory <span className="sell-required">*</span></label>
+                                <label className="sell-label" htmlFor="state">State (Tamil Nadu Only) <span className="sell-required">*</span></label>
                                 <select
                                     id="state"
                                     name="state"

@@ -5,7 +5,7 @@ CREATE TABLE IF NOT EXISTS token_blacklist (
   id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   token_hash VARCHAR(64) NOT NULL UNIQUE,
   token_jti VARCHAR(64) NULL,
-  expires_at TIMESTAMP NOT NULL,
+  expires_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   INDEX idx_tb_hash (token_hash),
   INDEX idx_tb_jti (token_jti),
