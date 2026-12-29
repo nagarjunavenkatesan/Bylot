@@ -1,81 +1,110 @@
-# Bylot cPanel Shared Hosting Deployment & Update Guide
+# Bylot on cPanel Shared Hosting
 
-This guide covers running **Bylot** on cPanel Shared Hosting using **cPanel > Setup Node.js App** (Phusion Passenger) and **cPanel > Terminal**.
+One Node.js app serves everything: the API (`/api/*`), uploaded images and the React website. Docker and Nginx are not needed.
 
----
-
-## 1. cPanel > Setup Node.js App Settings
-
-Use one Node.js application so Express serves both the API (`/api/*`) and the built React frontend (`bylot/dist/`):
-
-- **Node.js version:** `20.x` or `22.x`
-- **Application mode:** `Production`
-- **Application root:** path to your cloned repo folder (example: `bylot` or `repositories/Bylot`)
-- **Application URL:** `bylot.in`
-- **Application startup file:** `app.js` *(or `server.js` — both work at repo root; if your Application root is `backend`, set startup file to `server.js`)*
+**You need:** a cPanel plan with **Setup Node.js App** (Node.js **22 or newer**) and **Terminal**, plus a MySQL 8.0.19+ or MariaDB database.
 
 ---
 
-## 2. Environment Files on cPanel (Never Commit to Git)
+## 1. First install
 
-Keep secrets only on your cPanel server inside `backend/.env` (`chmod 600 backend/.env`):
+**1. Database.** In cPanel, create a database and a user, and give the user **All Privileges** on it.
 
-- Required keys:
-  - `NODE_ENV=production`
-  - `TRUST_PROXY_HOPS=1` (1 for Apache/cPanel Passenger reverse proxy; 2 if Cloudflare is also enabled)
-  - `FRONTEND_URL=https://bylot.in`
-  - `APP_URL=https://bylot.in`
-  - `SITE_URL=https://bylot.in`
-  - `ALLOWED_ORIGINS=https://bylot.in,https://www.bylot.in`
-  - `DB_HOST=localhost`, `DB_PORT=3306`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`
-  - `JWT_ACCESS_SECRET` (32+ chars), `JWT_REFRESH_SECRET` (different 32+ chars)
-  - `ENCRYPTION_KEY` (32+ chars), `REPORT_ENCRYPTION_KEY` (32+ chars)
-  - `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`
-  - `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS` (or `SKIP_SMTP_CHECK=true` temporarily if mail is not configured yet)
+**2. Mailbox.** Create one such as `no-reply@bylot.in`. New users can't log in until they click the link emailed to them.
 
----
-
-## 3. Easy Terminal Commands to Pull & Update After Every GitHub Change
-
-Open **cPanel > Terminal**, enter your Node.js virtual environment (shown at the top of your **Setup Node.js App** page in cPanel), and run the update script:
+**3. Download the code.** In cPanel > Terminal, from your home folder. Do not put it inside `public_html`:
 
 ```bash
-# 1. Activate cPanel NodeJS environment (use the exact source path shown in your cPanel Setup Node.js App screen)
-source ~/nodevenv/<your-app-folder>/<node-version>/bin/activate
+cd ~
+git clone https://github.com/nagarjunavenkatesan/Bylot.git bylot
+```
 
-# 2. Go to your project folder
-cd ~/<your-app-folder>
+**4. Create the app.** In cPanel > Setup Node.js App > Create Application:
 
-# 3. Pull from GitHub, install deps, rebuild frontend, run migrations, and restart Passenger in one step:
+| Setting | Value |
+|---|---|
+| Node.js version | 22 or newer |
+| Application mode | Production |
+| Application root | `bylot` |
+| Application URL | `bylot.in` |
+| Application startup file | `app.js` |
+
+You don't need the **Run NPM Install** button. The script below installs everything.
+
+**5. Run the setup.** It asks for the database and mailbox details, creates `backend/.env` with random secrets, installs the app, creates the tables and creates the admin account:
+
+```bash
+cd ~/bylot
+bash scripts/cpanel-setup.sh
+```
+
+If it stops with an error, fix the problem and run it again. It keeps your existing `backend/.env`.
+
+**6. Go live.** Turn on SSL (AutoSSL) for the domain, move any placeholder `index.html` out of `public_html`, and click **Restart** on the app page.
+
+**7. Check.** `https://bylot.in/api/health` should say `"database":"connected"`. Then register a test user, and log in as admin to set up 2FA.
+
+---
+
+## 2. Updating after a GitHub change
+
+```bash
+cd ~/bylot
 bash scripts/cpanel-deploy.sh
 ```
 
-Or step-by-step manually in **cPanel > Terminal**:
+This pulls the current branch, installs packages, updates the website, runs new migrations and restarts the app. It never touches `backend/.env`, `backend/uploads/` or `backend/private/`.
+
+### If you changed anything in `bylot/` (the React website)
+
+Shared hosting is often too small to build the website, so the finished build is stored in `frontend-build/`. Rebuild it on your own computer and commit it with your change:
 
 ```bash
-cd ~/<your-app-folder>
-git pull origin main
-npm --prefix backend install --omit=dev
-npm --prefix bylot install
-npm --prefix bylot run build
-node backend/scripts/migrate.js
-mkdir -p tmp backend/tmp && touch tmp/restart.txt backend/tmp/restart.txt
+npm run cpanel:build
+git add -A
+git commit -m "Describe your change"
+git push
 ```
 
-> **Note:** Your server `.env` files, `backend/uploads/`, and `backend/private/` (feedback & contact messages) are git-ignored, so `git pull origin main` will never overwrite them.
+If you forget, the deploy script notices and tries to build on the server instead.
 
 ---
 
-## 4. Rollback Procedure on cPanel
+## 3. Settings
 
-If a deployment causes any issue, `scripts/cpanel-deploy.sh` prints your previous commit SHA (`Current commit: <PREV_COMMIT>`):
+Edit `backend/.env`, then restart the app. Useful values:
+
+- `GOOGLE_CLIENT_ID`: turns on Google sign-in. Also add `https://bylot.in` as an authorized origin in Google Cloud.
+- `SMTP_*`: the mailbox. Set `SKIP_SMTP_CHECK=false` once it is filled in.
+- `TRUST_PROXY_HOPS`: `1` for cPanel, `2` if Cloudflare is also in front.
+
+For a domain other than `bylot.in`, also rebuild the website: `VITE_SITE_URL=https://example.com npm run cpanel:build`.
+
+**Back up** the database, `backend/.env`, `backend/uploads/` and `backend/private/`. Don't change the encryption keys later, or saved 2FA and reports become unreadable.
+
+---
+
+## 4. Rollback
+
+The deploy script prints the previous commit at the start (`Current commit: ...`):
 
 ```bash
-cd ~/<your-app-folder>
-git checkout <PREV_COMMIT>
-npm --prefix backend install --omit=dev
-npm --prefix bylot install && npm --prefix bylot run build
-mkdir -p tmp backend/tmp && touch tmp/restart.txt backend/tmp/restart.txt
+cd ~/bylot
+git checkout <previous-commit>
+bash scripts/cpanel-deploy.sh --no-pull
 ```
 
-*(Note: Never drop database tables on rollback; existing migrations are additive and non-destructive.)*
+To return to the latest version: `git checkout main`, then run the deploy script. Rolling back does not undo database changes.
+
+---
+
+## 5. Problems
+
+| Problem | What to do |
+|---|---|
+| `Node.js not found` | Create the app first (step 4). The Application root must match the folder name. |
+| `Node.js 22 or newer is required` | Change the version on the Setup Node.js App page. |
+| `Access denied` for the database | Check the name, user and password in `backend/.env`, and that the user was added to the database. |
+| `Tracked files have local uncommitted modifications` | A file was edited on the server. See it with `git diff`; make the change on GitHub instead. |
+| Site shows an error page | Open the app's log (Passenger log or `stderr.log`), fix the cause, then click Restart. |
+| Users don't get emails | Check the `SMTP_*` values and that the mailbox password is right. |

@@ -5,12 +5,13 @@
   "description": "Bylot hyperlocal marketplace (unified Express backend + React frontend entrypoint for cPanel Setup Node.js App)",
   "main": "app.js",
   "engines": {
-    "node": ">=20.0.0"
+    "node": ">=22.0.0"
   },
   "scripts": {
     "start": "node server.js",
-    "cpanel:install": "npm --prefix backend install --omit=dev && npm --prefix bylot install",
-    "cpanel:build": "npm --prefix bylot run build",
+    "cpanel:install": "npm --prefix backend install --omit=dev",
+    "cpanel:build": "npm --prefix bylot ci --include=dev && node scripts/frontend-build.js build",
+    "cpanel:setup": "bash scripts/cpanel-setup.sh",
     "cpanel:migrate": "node backend/scripts/migrate.js",
     "cpanel:restart": "node -e \"const fs=require('fs'),path=require('path');['tmp','backend/tmp'].forEach(d=>{fs.mkdirSync(d,{recursive:true});fs.writeFileSync(path.join(d,'restart.txt'),new Date().toISOString()+'\\n');});\"",
     "cpanel:deploy": "bash scripts/cpanel-deploy.sh"

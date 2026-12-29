@@ -79,8 +79,8 @@ Bylot/
 ## 4. Local Development Setup
 
 ### Prerequisites
-- Node.js >= 18.x (v20+ recommended)
-- **MySQL Server 8.0+** running locally (**strictly required — MariaDB is not supported and will fail schema initialization and migrations**)
+- Node.js 22 or newer
+- **MySQL 8.0.19+ or MariaDB** running locally
 - Git
 
 > **External Database TLS:** When hosting MySQL 8 on a separate server, set `DB_SSL=true`, `DB_SSL_REJECT_UNAUTHORIZED=true`, and `DB_SSL_CA=/path/to/ca.pem` (or inline PEM certificate) in `.env`.
@@ -156,7 +156,11 @@ npm run security-audit
 
 ---
 
-## 6. Docker Deployment
+## 6. Deployment
+
+**cPanel shared hosting:** see the [cPanel guide](CPANEL_DEPLOYMENT.md) (`bash scripts/cpanel-setup.sh`, then `bash scripts/cpanel-deploy.sh` for updates).
+
+### Docker (VPS)
 
 Deploy the entire full-stack application with a single command:
 
