@@ -186,6 +186,7 @@ Allow: /product/
 Allow: /seller/
 Allow: /about
 Allow: /contact
+Allow: /feedback
 Allow: /faq
 Allow: /terms
 Allow: /privacy

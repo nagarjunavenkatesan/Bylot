@@ -11,7 +11,7 @@ import { apiRequest, fetchProductsPage, fetchNearbyProductsPage, adminDeleteProd
 import { useAuth } from '../context/AuthContext';
 import { useLocation, PRESET_CITIES } from '../context/LocationContext';
 import SEOHead from '../components/SEOHead';
-import { pageSEO, itemListSEO } from '../utils/seo';
+import { pageSEO, itemListSEO, breadcrumbSEO } from '../utils/seo';
 import '../styles/Home.css';
 import '../styles/Browse.css';
 
@@ -46,7 +46,7 @@ const SORT_TO_API = {
     expiry_asc: 'expiry_asc',
 };
 
-const Home = () => {
+const Home = ({ isBrowse = false }) => {
     const { user } = useAuth();
     const isAdmin = user?.role === 'admin';
     const navigate = useNavigate();
@@ -276,12 +276,27 @@ const Home = () => {
         }
     };
 
-    const homeSEO = pageSEO({
-        title: 'Hyperlocal Discount & Near-Expiry Marketplace',
-        description: "Bylot is India's hyperlocal marketplace for near-expiry, surplus and discounted goods. Save up to 70% on fresh produce, dairy, bakery and daily essentials.",
-        path: '/',
-        structuredData: filteredProducts.length > 0 ? itemListSEO(filteredProducts, 'Featured Surplus Products') : null,
-    });
+    const itemListSchema = filteredProducts.length > 0
+        ? itemListSEO(filteredProducts, isBrowse ? 'Discounted & Near-Expiry Products' : 'Featured Surplus Products')
+        : null;
+    const hasFilterQuery = Boolean(searchParams.get('q') || searchParams.get('category') || searchParams.get('page'));
+    const homeSEO = isBrowse
+        ? pageSEO({
+            title: 'Browse Discounted Groceries & Near-Expiry Items',
+            description: "Explore fresh produce, dairy, bakery, untouched food, and daily essentials at up to 70% off from local sellers in Tamil Nadu.",
+            path: '/browse',
+            noindex: hasFilterQuery,
+            structuredData: [
+                breadcrumbSEO([{ name: 'Home', path: '/' }, { name: 'Browse', path: '/browse' }]),
+                ...(itemListSchema ? [itemListSchema] : []),
+            ],
+        })
+        : pageSEO({
+            title: 'Hyperlocal Discount & Near-Expiry Marketplace in Tamil Nadu',
+            description: "Bylot is Tamil Nadu's hyperlocal marketplace for near-expiry, surplus and discounted goods. Save up to 70% on fresh produce, dairy, bakery and daily essentials.",
+            path: '/',
+            structuredData: itemListSchema,
+        });
 
     return (
         <PageTransition>

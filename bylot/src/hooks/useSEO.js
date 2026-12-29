@@ -2,7 +2,7 @@
  * useSEO.js — Custom React Hook for Imperative Head & Schema Management
  *
  * Dynamically updates document title, meta tags, Open Graph tags,
- * Twitter Cards, canonical links, and JSON-LD structured data.
+ * Twitter Cards, canonical & hreflang links, and JSON-LD structured data.
  */
 import { useEffect } from 'react';
 import { SITE, ORGANISATION_SD, WEBSITE_SD } from '../utils/seo';
@@ -18,16 +18,13 @@ function setMeta(name, content, attr = 'name') {
   el.setAttribute('content', content);
 }
 
-function setLink(rel, href, extra = {}) {
-  if (!href) return;
-  let el = document.head.querySelector(`link[rel="${rel}"]`);
+function setLinkBySelector(selector, attrs) {
+  let el = document.head.querySelector(selector);
   if (!el) {
     el = document.createElement('link');
-    el.setAttribute('rel', rel);
     document.head.appendChild(el);
   }
-  el.setAttribute('href', href);
-  Object.entries(extra).forEach(([k, v]) => el.setAttribute(k, v));
+  Object.entries(attrs).forEach(([k, v]) => el.setAttribute(k, v));
 }
 
 function setJsonLd(id, data) {
@@ -70,6 +67,7 @@ export function useSEO(seoConfig = {}) {
 
     const robotsContent = robots || (noindex ? 'noindex, follow' : 'index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1');
     setMeta('robots', robotsContent);
+    setMeta('googlebot', robotsContent);
     setMeta('author', SITE.founder);
     setMeta('theme-color', SITE.themeColor);
     setMeta('application-name', SITE.name);
@@ -95,26 +93,40 @@ export function useSEO(seoConfig = {}) {
     setMeta('twitter:image', image);
     setMeta('twitter:image:alt', title);
 
-    // Canonical link
+    // Canonical & Hreflang links
     if (canonicalUrl) {
-      setLink('canonical', canonicalUrl);
+      setLinkBySelector('link[rel="canonical"]', { rel: 'canonical', href: canonicalUrl });
+      setLinkBySelector('link[rel="alternate"][hreflang="en-IN"]', {
+        rel: 'alternate',
+        hreflang: 'en-IN',
+        href: canonicalUrl,
+      });
+      setLinkBySelector('link[rel="alternate"][hreflang="x-default"]', {
+        rel: 'alternate',
+        hreflang: 'x-default',
+        href: canonicalUrl,
+      });
     }
 
-    // Global structured data
+    // Global structured data (updates baseline script tags cleanly in place)
     setJsonLd('org', ORGANISATION_SD);
     setJsonLd('website', WEBSITE_SD);
 
-    // Page specific structured data
+    // Clear SSR-injected page JSON-LD and stale dynamic page-* schemas before setting fresh ones
+    const ssrJsonLd = document.getElementById('ssr-jsonld');
+    if (ssrJsonLd) ssrJsonLd.remove();
+    const stalePage = document.head.querySelector('script[data-seo-id="page"]');
+    if (stalePage) stalePage.remove();
+    document.head.querySelectorAll('script[data-seo-id^="page-"]').forEach(el => el.remove());
+
     if (structuredData) {
       if (Array.isArray(structuredData)) {
-        structuredData.forEach((sd, idx) => setJsonLd(`page-${idx}`, sd));
+        structuredData.forEach((sd, idx) => {
+          if (sd) setJsonLd(`page-${idx}`, sd);
+        });
       } else {
         setJsonLd('page', structuredData);
       }
-    } else {
-      const stalePage = document.head.querySelector('script[data-seo-id="page"]');
-      if (stalePage) stalePage.remove();
-      document.head.querySelectorAll('script[data-seo-id^="page-"]').forEach(el => el.remove());
     }
   }, [title, description, canonicalUrl, image, type, noindex, robots, structuredData]);
 }

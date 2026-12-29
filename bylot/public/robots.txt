@@ -1,0 +1,31 @@
+User-agent: *
+Allow: /
+Allow: /browse
+Allow: /category/
+Allow: /location/
+Allow: /product/
+Allow: /seller/
+Allow: /about
+Allow: /contact
+Allow: /feedback
+Allow: /faq
+Allow: /terms
+Allow: /privacy
+
+Disallow: /login
+Disallow: /register
+Disallow: /reset-password
+Disallow: /verify-email
+Disallow: /profile
+Disallow: /sell
+Disallow: /edit-item/
+Disallow: /admin
+Disallow: /seller/orders
+Disallow: /api/
+Disallow: /private/
+Disallow: /reports/
+Disallow: /uploads/
+Disallow: /_vite/
+Disallow: /*.map$
+
+Sitemap: https://bylot.in/sitemap.xml

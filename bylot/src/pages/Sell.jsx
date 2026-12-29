@@ -12,7 +12,7 @@ const sellSEO = pageSEO({
     title: 'Sell Near-Expiry & Surplus Products',
     description: 'List your near-expiry food and surplus items on Bylot to reduce food waste, recover costs, and reach local buyers.',
     path: '/sell',
-    keywords: 'sell surplus groceries, sell near expiry items, local business surplus marketplace',
+    noindex: true,
 });
 
 const SERVICE_STATES_FALLBACK = [

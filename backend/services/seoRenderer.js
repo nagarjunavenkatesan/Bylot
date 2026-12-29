@@ -66,8 +66,9 @@ async function validateAndGetPageSeo(reqPath, query = {}) {
   if (cleanPath === "/") {
     return {
       status: 200,
-      title: "Bylot – Buy Near-Expiry & Discounted Goods Near You | Save Up to 70%",
-      description: "Bylot is India's premier hyperlocal marketplace for near-expiry, surplus, and discounted essentials. Connect with verified local stores to save up to 70%.",
+      type: "website",
+      title: "Bylot – Buy Near-Expiry & Discounted Goods in Tamil Nadu | Save Up to 70%",
+      description: "Bylot is Tamil Nadu's premier hyperlocal marketplace for near-expiry, surplus, and discounted essentials. Connect with verified local stores to save up to 70%.",
       canonical: `${BASE_URL}/`,
       image: DEFAULT_IMAGE,
       robots: "index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1",
@@ -76,6 +77,7 @@ async function validateAndGetPageSeo(reqPath, query = {}) {
         "@type": "WebSite",
         name: "Bylot",
         url: BASE_URL,
+        inLanguage: "en-IN",
         potentialAction: {
           "@type": "SearchAction",
           target: {
@@ -210,6 +212,9 @@ async function validateAndGetPageSeo(reqPath, query = {}) {
     const mrp = Number(product.mrp || 0);
     const isExpired = product.expiry_date && new Date(product.expiry_date) < new Date();
     const isAvailable = (product.status === "active" || product.status === "available") && !isExpired;
+    const validUntil = product.expiry_date
+      ? new Date(product.expiry_date).toISOString().split("T")[0]
+      : new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split("T")[0];
 
     const title = `${product.name} – ₹${price} | Bylot`;
     const description = `Buy ${product.name} at ₹${price}${mrp ? ` (MRP ₹${mrp})` : ""} on Bylot. ${product.description ? product.description.slice(0, 140) : "Fresh surplus and near-expiry deals verified on Bylot."}`;
@@ -221,6 +226,8 @@ async function validateAndGetPageSeo(reqPath, query = {}) {
       url: canonicalUrl,
       priceCurrency: "INR",
       price: String(price),
+      priceValidUntil: validUntil,
+      itemCondition: "https://schema.org/NewCondition",
       availability: product.stock_quantity > 0 ? "https://schema.org/InStock" : "https://schema.org/OutOfStock",
       seller: {
         "@type": "LocalBusiness",
@@ -228,29 +235,37 @@ async function validateAndGetPageSeo(reqPath, query = {}) {
       }
     };
 
-    if (product.expiry_date) {
-      offerObj.priceValidUntil = new Date(product.expiry_date).toISOString().split("T")[0];
-    }
-
-    const jsonLd = {
+    const productJsonLd = {
       "@context": "https://schema.org",
       "@type": "Product",
       name: product.name,
       description: product.description || description,
-      image,
+      image: [image],
       sku: String(product.product_item_id || product.id),
+      category: product.category_name || "Groceries",
       offers: offerObj
     };
 
     if (product.seller_name) {
-      jsonLd.brand = {
+      productJsonLd.brand = {
         "@type": "Brand",
         name: product.seller_name
       };
     }
 
+    const breadcrumbJsonLd = {
+      "@context": "https://schema.org",
+      "@type": "BreadcrumbList",
+      itemListElement: [
+        { "@type": "ListItem", position: 1, name: "Home", item: `${BASE_URL}/` },
+        { "@type": "ListItem", position: 2, name: product.category_name || "Deals", item: `${BASE_URL}/browse` },
+        { "@type": "ListItem", position: 3, name: product.name, item: canonicalUrl }
+      ]
+    };
+
     return {
       status: 200,
+      type: "product",
       title,
       description,
       canonical: canonicalUrl,
@@ -258,7 +273,7 @@ async function validateAndGetPageSeo(reqPath, query = {}) {
       robots: isAvailable
         ? "index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1"
         : "noindex, follow",
-      jsonLd
+      jsonLd: [productJsonLd, breadcrumbJsonLd]
     };
   }
 
@@ -370,6 +385,7 @@ async function validateAndGetPageSeo(reqPath, query = {}) {
             address: {
               "@type": "PostalAddress",
               addressLocality: cleanCity,
+              addressRegion: "Tamil Nadu",
               addressCountry: "IN"
             }
           }
@@ -495,27 +511,50 @@ function renderHtmlWithSeo(htmlTemplate, seoOptions) {
     );
   }
 
-  // Robots
+  // Robots & Googlebot
   if (seoOptions.robots) {
     html = html.replace(
       /<meta\s+name="robots"\s+content=".*?"\s*\/?>/i,
       `<meta name="robots" content="${escapeHtml(seoOptions.robots)}" />`
     );
+    html = html.replace(
+      /<meta\s+name="googlebot"\s+content=".*?"\s*\/?>/i,
+      `<meta name="googlebot" content="${escapeHtml(seoOptions.robots)}" />`
+    );
   }
 
-  // Canonical
+  // Canonical & Hreflang
   if (seoOptions.canonical) {
     html = html.replace(
       /<link\s+rel="canonical"\s+href=".*?"\s*\/?>/i,
       `<link rel="canonical" href="${escapeHtml(seoOptions.canonical)}" />`
     );
+    html = html.replace(
+      /<link\s+rel="alternate"\s+hreflang="en-IN"\s+href=".*?"\s*\/?>/i,
+      `<link rel="alternate" hreflang="en-IN" href="${escapeHtml(seoOptions.canonical)}" />`
+    );
+    html = html.replace(
+      /<link\s+rel="alternate"\s+hreflang="x-default"\s+href=".*?"\s*\/?>/i,
+      `<link rel="alternate" hreflang="x-default" href="${escapeHtml(seoOptions.canonical)}" />`
+    );
   }
 
-  // Open Graph Title / Description / Image / URL
+  // Open Graph Type / Title / Description / Image / URL
+  if (seoOptions.type) {
+    html = html.replace(
+      /<meta\s+property="og:type"\s+content=".*?"\s*\/?>/i,
+      `<meta property="og:type" content="${escapeHtml(seoOptions.type)}" />`
+    );
+  }
+
   if (seoOptions.title) {
     html = html.replace(
       /<meta\s+property="og:title"\s+content=".*?"\s*\/?>/i,
       `<meta property="og:title" content="${escapeHtml(seoOptions.title)}" />`
+    );
+    html = html.replace(
+      /<meta\s+property="og:image:alt"\s+content=".*?"\s*\/?>/i,
+      `<meta property="og:image:alt" content="${escapeHtml(seoOptions.title)}" />`
     );
   }
 
@@ -559,6 +598,13 @@ function renderHtmlWithSeo(htmlTemplate, seoOptions) {
     html = html.replace(
       /<meta\s+name="twitter:image"\s+content=".*?"\s*\/?>/i,
       `<meta name="twitter:image" content="${escapeHtml(seoOptions.image)}" />`
+    );
+  }
+
+  if (seoOptions.title) {
+    html = html.replace(
+      /<meta\s+name="twitter:image:alt"\s+content=".*?"\s*\/?>/i,
+      `<meta name="twitter:image:alt" content="${escapeHtml(seoOptions.title)}" />`
     );
   }
 

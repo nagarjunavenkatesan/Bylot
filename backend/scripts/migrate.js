@@ -11,6 +11,7 @@ const fs = require("fs");
 const path = require("path");
 const mysql = require("mysql2/promise");
 require("dotenv").config({ path: path.join(__dirname, "../.env") });
+require("dotenv").config({ path: path.join(__dirname, "../../.env") });
 const { buildDbSecurityOptions } = require("../config/dbSsl");
 
 const isDryRun = process.argv.includes("--dry-run");

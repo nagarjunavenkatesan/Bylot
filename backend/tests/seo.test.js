@@ -164,26 +164,52 @@ describe("SEO & SPA 404 Route Handling Integration Tests", () => {
       expect(res.text).toContain('name="robots" content="noindex, follow"');
     });
 
-    it("should serve noindex, follow for expired products to prevent index bloat", async () => {
+    it("should serve noindex, follow for expired products and rich schema for active products", async () => {
       const { pool } = require("../config/db");
       const originalQuery = pool.query;
       const yesterday = new Date(Date.now() - 86400000).toISOString().split("T")[0];
-      pool.query = jest.fn().mockResolvedValueOnce([[
-        {
-          id: 555,
-          name: "Expired Milk",
-          description: "Near expiry milk",
-          selling_price: 30,
-          mrp: 50,
-          stock_quantity: 2,
-          expiry_date: yesterday,
-          status: "active"
-        }
-      ]]);
+      const nextWeek = new Date(Date.now() + 7 * 86400000).toISOString().split("T")[0];
+      pool.query = jest.fn()
+        .mockResolvedValueOnce([[
+          {
+            id: 555,
+            name: "Expired Milk",
+            description: "Near expiry milk",
+            selling_price: 30,
+            mrp: 50,
+            stock_quantity: 2,
+            expiry_date: yesterday,
+            status: "active"
+          }
+        ]])
+        .mockResolvedValueOnce([[
+          {
+            id: 556,
+            product_item_id: "PRD-556",
+            name: "Fresh Filter Coffee",
+            description: "Discounted roasted filter coffee",
+            selling_price: 90,
+            mrp: 150,
+            stock_quantity: 5,
+            expiry_date: nextWeek,
+            status: "active",
+            seller_name: "Chennai Roasters",
+            category_name: "Beverages"
+          }
+        ]]);
       try {
         const res = await request(app).get("/product/555");
         expect(res.status).toBe(200);
         expect(res.text).toContain('name="robots" content="noindex, follow"');
+        expect(res.text).toContain('name="googlebot" content="noindex, follow"');
+
+        const activeRes = await request(app).get("/product/556");
+        expect(activeRes.status).toBe(200);
+        expect(activeRes.text).toContain('property="og:type" content="product"');
+        expect(activeRes.text).toContain('"@type":"Product"');
+        expect(activeRes.text).toContain('"@type":"BreadcrumbList"');
+        expect(activeRes.text).toContain(`"priceValidUntil":"${nextWeek}"`);
+        expect(activeRes.text).toContain('hreflang="en-IN"');
       } finally {
         pool.query = originalQuery;
       }

@@ -67,24 +67,31 @@ async function start() {
     }
   }
 
+  const hasPassenger = typeof globalThis.PhusionPassenger !== "undefined";
+  if (hasPassenger && typeof globalThis.PhusionPassenger.configure === "function") {
+    globalThis.PhusionPassenger.configure({ autoInstall: false });
+  }
+  const listenTarget = hasPassenger ? "passenger" : env.port;
+
   const useHttps = process.env.NODE_USE_HTTPS === "true";
   const keyPath = process.env.TLS_KEY_PATH;
   const certPath = process.env.TLS_CERT_PATH;
 
-  if (useHttps && keyPath && certPath && fs.existsSync(keyPath) && fs.existsSync(certPath)) {
+  if (!hasPassenger && useHttps && keyPath && certPath && fs.existsSync(keyPath) && fs.existsSync(certPath)) {
     const httpsOptions = {
       key: fs.readFileSync(keyPath),
       cert: fs.readFileSync(certPath),
     };
-    serverInstance = https.createServer(httpsOptions, app).listen(env.port, () => {
-      console.log(`Bylot API running with TLS on https://localhost:${env.port}`);
+    serverInstance = https.createServer(httpsOptions, app).listen(listenTarget, () => {
+      console.log(`Bylot API running with TLS on https://localhost:${listenTarget}`);
       if (env.nodeEnv !== "test") {
         startCachePrewarmer();
       }
     });
   } else {
-    serverInstance = http.createServer(app).listen(env.port, () => {
-      console.log(`Bylot API running on http://localhost:${env.port} (Environment: ${env.nodeEnv}, Trust Proxy Hops: ${env.trustProxyHops})`);
+    serverInstance = http.createServer(app).listen(listenTarget, () => {
+      const displayTarget = hasPassenger ? "cPanel Phusion Passenger" : `http://localhost:${listenTarget}`;
+      console.log(`Bylot API running on ${displayTarget} (Environment: ${env.nodeEnv}, Trust Proxy Hops: ${env.trustProxyHops})`);
       if (env.nodeEnv !== "test") {
         startCachePrewarmer();
       }
@@ -96,3 +103,5 @@ start().catch((err) => {
   console.error("Failed to start Bylot API", err);
   process.exit(1);
 });
+
+module.exports = app;

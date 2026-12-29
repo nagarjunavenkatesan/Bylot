@@ -79,6 +79,17 @@ export function pageSEO({
   };
 }
 
+function formatIsoDate(rawDate, fallbackDays = 30) {
+  if (rawDate) {
+    const parsed = new Date(rawDate);
+    if (!Number.isNaN(parsed.getTime())) {
+      return parsed.toISOString().split('T')[0];
+    }
+  }
+  const future = new Date(Date.now() + fallbackDays * 24 * 60 * 60 * 1000);
+  return future.toISOString().split('T')[0];
+}
+
 /**
  * Build rich SEO configuration for a single product.
  */
@@ -104,6 +115,8 @@ export function productSEO(product) {
     url: canonical(path),
     priceCurrency: 'INR',
     price: String(price),
+    priceValidUntil: formatIsoDate(product.expiry_date || product.expiry, 30),
+    itemCondition: 'https://schema.org/NewCondition',
     availability: (product.stock_quantity === undefined || product.stock_quantity > 0)
       ? 'https://schema.org/InStock'
       : 'https://schema.org/OutOfStock',
@@ -113,17 +126,14 @@ export function productSEO(product) {
     },
   };
 
-  if (product.expiry_date || product.expiry) {
-    offer.priceValidUntil = product.expiry_date || product.expiry;
-  }
-
   const structuredData = {
     '@context': 'https://schema.org',
     '@type': 'Product',
     name: product.name,
     description: product.description || description,
-    image,
+    image: Array.isArray(image) ? image : [image],
     sku: String(product.product_item_id || product.id),
+    category: product.category_name || product.category || 'Groceries',
     offers: offer,
   };
 
@@ -204,6 +214,7 @@ export function locationSEO(cityName, citySlug, categoryName = '') {
       address: {
         '@type': 'PostalAddress',
         addressLocality: cleanCity,
+        addressRegion: 'Tamil Nadu',
         addressCountry: 'IN',
       },
     }
@@ -247,6 +258,7 @@ export function sellerSEO(seller) {
       address: {
         '@type': 'PostalAddress',
         addressLocality: city,
+        addressRegion: 'Tamil Nadu',
         addressCountry: 'IN',
       },
     }
@@ -267,6 +279,7 @@ export const ORGANISATION_SD = {
   description: SITE.description,
   email: SITE.email,
   founder: { '@type': 'Person', name: SITE.founder },
+  areaServed: { '@type': 'State', name: 'Tamil Nadu' },
   sameAs: [
     'https://twitter.com/bylot_in',
     'https://github.com/nagarjunavenkatesan/Bylot'
@@ -281,6 +294,7 @@ export const WEBSITE_SD = {
   '@type': 'WebSite',
   name: SITE.name,
   url: SITE.url,
+  inLanguage: 'en-IN',
   potentialAction: {
     '@type': 'SearchAction',
     target: {

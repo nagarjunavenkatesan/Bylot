@@ -1,5 +1,17 @@
-require("dotenv").config();
+const fs = require("fs");
+const path = require("path");
+const dotenv = require("dotenv");
 const { buildDbSecurityOptions } = require("./dbSsl");
+
+// Load backend/.env explicitly (works whether Node starts in repo root on cPanel or in backend/),
+// then fall back to repo root .env without overwriting already-set environment variables.
+const backendRoot = path.resolve(__dirname, "..");
+const repoRoot = path.resolve(backendRoot, "..");
+for (const envCandidate of [path.join(backendRoot, ".env"), path.join(repoRoot, ".env")]) {
+  if (fs.existsSync(envCandidate)) {
+    dotenv.config({ path: envCandidate });
+  }
+}
 
 const isProduction = process.env.NODE_ENV === "production";
 
@@ -131,16 +143,23 @@ const rawGoogleClientIds = [
 const googleClientIds = Array.from(new Set(rawGoogleClientIds));
 const googleClientId = (process.env.GOOGLE_CLIENT_ID || process.env.GOOGLE_WEB_CLIENT_ID || googleClientIds[0] || "").trim();
 
+const rawPort = process.env.PORT !== undefined ? String(process.env.PORT).trim() : "";
+const resolvedPort = rawPort && !/^\d+$/.test(rawPort) ? rawPort : Number(rawPort || 5000);
+const rawUploadDir = (process.env.UPLOAD_DIR || "").trim() || "uploads";
+const resolvedUploadDir = path.isAbsolute(rawUploadDir)
+  ? rawUploadDir
+  : (process.cwd() !== backendRoot ? path.join(backendRoot, rawUploadDir) : rawUploadDir);
+
 module.exports = {
   nodeEnv: process.env.NODE_ENV || "development",
-  port: Number(process.env.PORT || 5000),
+  port: resolvedPort,
   // Count proxies in front of Node: 0 = direct, 1 = single Nginx, 2 = Cloudflare + Nginx
   trustProxyHops: Number(process.env.TRUST_PROXY_HOPS !== undefined ? process.env.TRUST_PROXY_HOPS : 1),
   cookieSameSite: (process.env.COOKIE_SAMESITE || "strict").toLowerCase(),
   cookieDomain: process.env.COOKIE_DOMAIN || undefined,
-  apiBaseUrl: (process.env.API_BASE_URL || `http://localhost:${process.env.PORT || 5000}`).replace(/\/+$/, ""),
+  apiBaseUrl: (process.env.API_BASE_URL || `http://localhost:${typeof resolvedPort === "number" ? resolvedPort : 5000}`).replace(/\/+$/, ""),
   frontendUrl: (process.env.FRONTEND_URL || "http://localhost:5173").replace(/\/+$/, ""),
-  appUrl: (process.env.APP_URL || `http://localhost:${process.env.PORT || 5000}`).replace(/\/+$/, ""),
+  appUrl: (process.env.APP_URL || `http://localhost:${typeof resolvedPort === "number" ? resolvedPort : 5000}`).replace(/\/+$/, ""),
   siteUrl: (process.env.SITE_URL || "https://bylot.in").replace(/\/+$/, ""),
   db: {
     host: process.env.DB_HOST,
@@ -161,7 +180,7 @@ module.exports = {
   googleClientId,
   googleClientIds,
   corsOrigins,
-  uploadDir: process.env.UPLOAD_DIR || "uploads",
+  uploadDir: resolvedUploadDir,
   maxFileSizeMb: Number(process.env.MAX_FILE_SIZE_MB || 5),
   mail: {
     host: process.env.SMTP_HOST,

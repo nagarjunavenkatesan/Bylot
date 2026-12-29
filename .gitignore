@@ -43,5 +43,7 @@ playwright/.cache/
 *.enc
 **/*.enc
 scratch/
+tmp/
+**/tmp/
 .gradle/
 **/.gradle/

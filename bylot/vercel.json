@@ -5,6 +5,14 @@
   "outputDirectory": "dist",
   "rewrites": [
     {
+      "source": "/sitemap.xml",
+      "destination": "https://api.bylot.in/sitemap.xml"
+    },
+    {
+      "source": "/sitemap-:part.xml",
+      "destination": "https://api.bylot.in/sitemap-:part.xml"
+    },
+    {
       "source": "/((?!assets/|favicon\\.svg|robots\\.txt|sitemap.*\\.xml).*)",
       "destination": "/index.html"
     }

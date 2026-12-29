@@ -9,8 +9,9 @@ const auditLogger = require("../security/auditLogger");
 const { encryptPII, decryptPII } = require("../security/cryptoUtil");
 const AppError = require("../utils/AppError");
 
-// Directory structure for private storage
-const PRIVATE_DIR = path.resolve(process.cwd(), "private");
+// Directory structure for private storage (anchored to backend root regardless of process.cwd())
+const BACKEND_ROOT = path.resolve(__dirname, "..");
+const PRIVATE_DIR = path.resolve(BACKEND_ROOT, "private");
 const REPORTS_STORAGE_DIR = path.join(PRIVATE_DIR, "reports");
 const TEMP_DIR = path.join(PRIVATE_DIR, "temp");
 
@@ -458,11 +459,12 @@ async function processReportImages(products, targetImagesDir) {
 
     const rawUrl = product.image_url;
     let localImagePath = null;
+    const uploadBaseDir = path.resolve(BACKEND_ROOT, env.uploadDir);
 
     if (rawUrl.startsWith("/uploads/")) {
-      localImagePath = path.join(process.cwd(), rawUrl);
+      localImagePath = path.join(uploadBaseDir, rawUrl.slice("/uploads/".length));
     } else if (rawUrl.startsWith("uploads/")) {
-      localImagePath = path.join(process.cwd(), rawUrl);
+      localImagePath = path.join(uploadBaseDir, rawUrl.slice("uploads/".length));
     }
 
     if (!localImagePath || !fs.existsSync(localImagePath)) {

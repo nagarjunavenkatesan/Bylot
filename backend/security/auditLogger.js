@@ -3,7 +3,7 @@ const path = require("path");
 
 class AuditLogger {
   constructor() {
-    this.logsDir = path.resolve(process.cwd(), "logs");
+    this.logsDir = path.resolve(__dirname, "..", "logs");
     this.auditFilePath = path.join(this.logsDir, "security-audit.json");
     this.inMemoryLogs = [];
     this.maxMemoryLogs = 500;
