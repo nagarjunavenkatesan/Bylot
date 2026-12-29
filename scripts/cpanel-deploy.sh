@@ -95,6 +95,11 @@ LOCK_FILE="${REPO_ROOT}/backend/package-lock.json"
 LOCK_STAMP="${REPO_ROOT}/backend/node_modules/.deployed-package-lock.json"
 if cmp -s "${LOCK_FILE}" "${LOCK_STAMP}"; then
   echo "Packages unchanged, nothing to install."
+elif [ -L "${REPO_ROOT}/backend/node_modules" ]; then
+  # Application root is backend/: cPanel links node_modules to its own Node.js folder, so keep the link.
+  # --no-save: leave package-lock.json untouched, or the next pull would be refused
+  (cd "${REPO_ROOT}/backend" && npm install --omit=dev --no-save --no-audit --no-fund)
+  cp "${LOCK_FILE}" "${LOCK_STAMP}"
 else
   (cd "${REPO_ROOT}/backend" && npm ci --omit=dev --no-audit --no-fund)
   cp "${LOCK_FILE}" "${LOCK_STAMP}"

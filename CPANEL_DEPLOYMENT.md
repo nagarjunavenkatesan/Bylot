@@ -29,6 +29,8 @@ git clone https://github.com/nagarjunavenkatesan/Bylot.git bylot
 | Application URL | `bylot.in` |
 | Application startup file | `app.js` |
 
+An app that already uses `bylot/backend` with startup file `server.js` also works; the scripts detect it.
+
 You don't need the **Run NPM Install** button. The script below installs everything.
 
 **5. Run the setup.** It asks for the database and mailbox details, creates `backend/.env` with random secrets, installs the app, creates the tables and creates the admin account:

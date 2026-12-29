@@ -6,8 +6,11 @@ activate_cpanel_node() {
   local app_path activate=""
   app_path="${REPO_ROOT#"${HOME}"/}"
   if [ -z "${VIRTUAL_ENV:-}" ]; then
-    # Highest installed version for this application folder
-    activate="$(ls -1d "${HOME}/nodevenv/${app_path}"/*/bin/activate 2>/dev/null | sort -V | tail -n 1 || true)"
+    # Application root can be the repo folder or its backend/ folder. Use the highest installed version.
+    activate="$(ls -1d "${HOME}/nodevenv/${app_path}"/[0-9]*/bin/activate 2>/dev/null | sort -V | tail -n 1 || true)"
+    if [ -z "${activate}" ] || [ -L "${REPO_ROOT}/backend/node_modules" ]; then
+      activate="$(ls -1d "${HOME}/nodevenv/${app_path}/backend"/[0-9]*/bin/activate 2>/dev/null | sort -V | tail -n 1 || true)"
+    fi
     if [ -n "${activate}" ]; then
       set +u
       # shellcheck disable=SC1090
