@@ -20,6 +20,8 @@ import {
     gridContainerVariants,
     gridItemVariants,
 } from '../utils/motionPresets';
+import usePwaInstall from '../hooks/usePwaInstall';
+import InstallAppModal from '../components/InstallAppModal';
 import '../styles/Home.css';
 import '../styles/Browse.css';
 
@@ -61,6 +63,7 @@ const Home = ({ isBrowse = false }) => {
     const [searchParams, setSearchParams] = useSearchParams();
 
     const { coords, loading: locationLoading, requestLocation, setManualLocation } = useLocation();
+    const { isInstalled, isIos, showGuideModal, triggerInstall, closeGuideModal } = usePwaInstall();
 
     const [searchQuery, setSearchQuery] = useState('');
     const [debouncedSearchQuery, setDebouncedSearchQuery] = useState('');
@@ -393,6 +396,16 @@ const Home = ({ isBrowse = false }) => {
                                     >
                                         How Bylot Works
                                     </button>
+                                    {!isInstalled && (
+                                        <button
+                                            type="button"
+                                            className="btn btn-secondary"
+                                            onClick={triggerInstall}
+                                            aria-label="Add BYLOT web app to home screen"
+                                        >
+                                            Add to Home Screen
+                                        </button>
+                                    )}
                                 </motion.div>
 
                                 <motion.div className="commerce-trust-strip" variants={heroItemVariants}>
@@ -841,6 +854,7 @@ const Home = ({ isBrowse = false }) => {
                     </div>
                 </section>
             </div>
+            <InstallAppModal isOpen={showGuideModal} onClose={closeGuideModal} isIos={isIos} />
         </PageTransition>
     );
 };

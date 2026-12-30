@@ -3,11 +3,14 @@ import { Link, NavLink } from 'react-router-dom';
 import '../styles/Header.css';
 import { useAuth } from '../context/AuthContext';
 import { apiRequest } from '../api/backendApi';
+import usePwaInstall from '../hooks/usePwaInstall';
+import InstallAppModal from './InstallAppModal';
 
 const Header = ({ theme, toggleTheme }) => {
     const [isMenuOpen, setIsMenuOpen] = React.useState(false);
     const [sellerApproved, setSellerApproved] = React.useState(false);
     const { user } = useAuth();
+    const { isInstalled, isIos, showGuideModal, triggerInstall, closeGuideModal } = usePwaInstall();
     const navRef = useRef(null);
 
     const toggleMenu = () => {
@@ -89,6 +92,18 @@ const Header = ({ theme, toggleTheme }) => {
                     <button onClick={toggleTheme} className="theme-toggle" aria-label="Toggle Theme" title={theme === 'light' ? 'Switch to Dark Mode' : 'Switch to Light Mode'}>
                         {theme === 'light' ? '🌙' : '☀️'}
                     </button>
+                    {!isInstalled && (
+                        <button
+                            type="button"
+                            className="btn btn-secondary btn-sm mobile-install-btn"
+                            onClick={() => {
+                                setIsMenuOpen(false);
+                                triggerInstall();
+                            }}
+                        >
+                            Add to Home Screen
+                        </button>
+                    )}
                     {user ? (
                         <Link to="/profile" className="btn btn-secondary btn-sm" style={{ textDecoration: 'none' }} onClick={() => setIsMenuOpen(false)}>Profile</Link>
                     ) : (
@@ -96,6 +111,7 @@ const Header = ({ theme, toggleTheme }) => {
                     )}
                 </nav>
             </div>
+            <InstallAppModal isOpen={showGuideModal} onClose={closeGuideModal} isIos={isIos} />
         </header>
     );
 };

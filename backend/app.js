@@ -260,7 +260,7 @@ if (frontendDist && fs.existsSync(frontendDist)) {
     etag: true,
     index: false,
     setHeaders: (res, filePath) => {
-      if (filePath.endsWith(".html")) {
+      if (filePath.endsWith(".html") || filePath.endsWith(`${path.sep}sw.js`)) {
         res.setHeader("Cache-Control", "no-cache");
       }
     }

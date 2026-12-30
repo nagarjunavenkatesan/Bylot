@@ -140,7 +140,17 @@ body.dark-mode .nav-link.active {
     display: none;
 }
 
+.mobile-install-btn {
+    display: none;
+}
+
 @media (max-width: 768px) {
+    .mobile-install-btn {
+        display: inline-flex;
+        width: 100%;
+        justify-content: center;
+    }
+
     .header.menu-open {
         backdrop-filter: none;
         -webkit-backdrop-filter: none;
