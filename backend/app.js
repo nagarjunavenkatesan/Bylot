@@ -41,6 +41,8 @@ app.disable("x-powered-by");
 app.set("trust proxy", env.trustProxyHops);
 
 app.use(helmet({
+  // Required by Google Identity Services (/gsi/transform) popup flow so the OAuth popup retains window.opener
+  crossOriginOpenerPolicy: { policy: "same-origin-allow-popups" },
   crossOriginResourcePolicy: { policy: "cross-origin" },
   hsts: {
     maxAge: 63072000,
