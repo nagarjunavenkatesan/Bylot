@@ -66,7 +66,7 @@ const Header = ({ theme, toggleTheme }) => {
                             alt="Bylot Logo"
                             style={{ width: '34px', height: '34px', objectFit: 'contain', display: 'inline-block', flexShrink: 0 }}
                         />
-                        <h1>Bylot</h1>
+                        <span className="brand-wordmark">Bylot</span>
                     </Link>
                 </div>
 

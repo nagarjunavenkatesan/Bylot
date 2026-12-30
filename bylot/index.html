@@ -7,8 +7,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 
     <!-- ── Primary SEO ──────────────────────────────────── -->
-    <title>Bylot – Buy Near-Expiry &amp; Discounted Goods in Tamil Nadu | Save Up to 70%</title>
-    <meta name="description" content="Bylot is Tamil Nadu's hyperlocal marketplace for near-expiry, surplus and discounted goods. Find fresh produce, dairy, bakery and daily essentials at up to 70% off from local stores near you." />
+    <title>BYLOT – Discover Local Products, Exclusive Deals &amp; Everyday Discounts</title>
+    <meta name="description" content="BYLOT connects buyers and sellers through a location-based platform in Tamil Nadu. Discover discounted groceries, milk, eggs, bread, bakery, vegetables, and near-expiry products nearby." />
     <meta name="author" content="Nagarjuna B V" />
     <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1" />
     <meta name="googlebot" content="index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1" />
@@ -35,10 +35,8 @@
 
     <!-- ── Twitter Card ─────────────────────────────────── -->
     <meta name="twitter:card"        content="summary_large_image" />
-    <meta name="twitter:site"        content="@bylot_in" />
-    <meta name="twitter:creator"     content="@bylot_in" />
-    <meta name="twitter:title"       content="Bylot – Buy Near-Expiry &amp; Discounted Goods in Tamil Nadu" />
-    <meta name="twitter:description" content="Tamil Nadu's hyperlocal marketplace for near-expiry, surplus and discounted goods. Save up to 70%." />
+    <meta name="twitter:title"       content="BYLOT – Tamil Nadu Near-Expiry &amp; Discount Marketplace" />
+    <meta name="twitter:description" content="Discover near-expiry groceries, dairy, bakery, and surplus food across Tamil Nadu at up to 70% off via direct local store pickup." />
     <meta name="twitter:image"       content="https://bylot.in/og-image.png" />
     <meta name="twitter:image:alt"   content="Bylot – Tamil Nadu hyperlocal discount marketplace" />
 
@@ -59,10 +57,8 @@
     <link rel="shortcut icon" href="%BASE_URL%favicon.ico?v=bag-1" />
     <link rel="manifest" href="%BASE_URL%manifest.json?v=bag-1" />
 
-    <!-- Fonts are self-hosted (see src/styles/fonts.css): no third-party
-         font origin, and no render-blocking request when offline. -->
-    <link rel="preconnect" href="https://images.unsplash.com" crossorigin />
-    <link rel="dns-prefetch" href="https://images.unsplash.com" />
+    <!-- Fonts and critical hero photo are self-hosted for fast LCP and zero third-party font dependency. -->
+    <link rel="preload" as="image" href="%BASE_URL%hero-market.jpg" />
     <link rel="dns-prefetch" href="https://accounts.google.com" />
 
     <!-- ── Organisation structured data (baseline) ───────── -->
@@ -70,15 +66,19 @@
     {
       "@context": "https://schema.org",
       "@type": "Organization",
-      "name": "Bylot",
+      "@id": "https://bylot.in/#organization",
+      "name": "BYLOT",
+      "alternateName": ["Bylot", "Bylot Marketplace", "Bylot India", "Bylot Tamil Nadu"],
       "url": "https://bylot.in",
-      "logo": "https://bylot.in/og-image.png",
-      "description": "Tamil Nadu's hyperlocal marketplace for near-expiry, surplus and discounted goods.",
+      "logo": {
+        "@type": "ImageObject",
+        "url": "https://bylot.in/bylot-logo.png"
+      },
+      "description": "BYLOT is Tamil Nadu's hyperlocal marketplace connecting buyers with local stores offering near-expiry groceries, dairy, bakery, and surplus essentials at up to 70% off.",
       "email": "nagarjunavenkatesan@gmail.com",
       "founder": { "@type": "Person", "name": "Nagarjuna B V" },
       "areaServed": { "@type": "State", "name": "Tamil Nadu" },
       "sameAs": [
-        "https://twitter.com/bylot_in",
         "https://github.com/nagarjunavenkatesan/Bylot"
       ]
     }
@@ -89,9 +89,12 @@
     {
       "@context": "https://schema.org",
       "@type": "WebSite",
-      "name": "Bylot",
+      "@id": "https://bylot.in/#website",
+      "name": "BYLOT",
+      "alternateName": ["Bylot", "Bylot Marketplace"],
       "url": "https://bylot.in",
       "inLanguage": "en-IN",
+      "publisher": { "@id": "https://bylot.in/#organization" },
       "potentialAction": {
         "@type": "SearchAction",
         "target": {

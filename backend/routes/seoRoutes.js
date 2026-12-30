@@ -79,10 +79,20 @@ ${productSitemapsXml}</sitemapindex>`;
   }
 });
 
+function escapeXml(str = "") {
+  return String(str)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&apos;");
+}
+
 // ── Pages Sitemap (/sitemap-pages.xml) ───────────────────────────────────
 router.get("/sitemap-pages.xml", (req, res) => {
+  const today = new Date().toISOString().split("T")[0];
   const urls = STATIC_PAGES.map((p) => {
-    return `  <url>\n    <loc>${BASE_URL}${p.loc}</loc>\n    <changefreq>${p.changefreq}</changefreq>\n    <priority>${p.priority}</priority>\n  </url>`;
+    return `  <url>\n    <loc>${BASE_URL}${p.loc}</loc>\n    <lastmod>${today}</lastmod>\n    <changefreq>${p.changefreq}</changefreq>\n    <priority>${p.priority}</priority>\n  </url>`;
   }).join("\n");
 
   const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls}\n</urlset>`;
@@ -116,9 +126,41 @@ router.get("/sitemap-categories.xml", async (req, res) => {
 });
 
 // ── Locations Sitemap (/sitemap-locations.xml) ──────────────────────────
-router.get("/sitemap-locations.xml", (req, res) => {
-  const urls = FALLBACK_LOCATION_SLUGS.map((city) => {
-    return `  <url>\n    <loc>${BASE_URL}/location/${city}</loc>\n    <changefreq>daily</changefreq>\n    <priority>0.8</priority>\n  </url>`;
+router.get("/sitemap-locations.xml", async (req, res) => {
+  const today = new Date().toISOString().split("T")[0];
+  const urlMap = new Map();
+
+  for (const city of FALLBACK_LOCATION_SLUGS) {
+    urlMap.set(`/location/${city}`, { loc: `${BASE_URL}/location/${city}`, lastmod: today, priority: "0.8" });
+  }
+
+  // Only include /location/:city/:category URLs that currently have active listings in DB (zero empty thin pages)
+  try {
+    const [comboRows] = await pool.query(
+      `SELECT LOWER(p.city) AS city, c.slug AS category_slug, MAX(COALESCE(p.updated_at, p.created_at)) AS lastmod
+       FROM products p
+       JOIN categories c ON c.id = p.category_id
+       WHERE p.status IN ('active', 'available')
+         AND (p.expiry_date IS NULL OR p.expiry_date >= CURDATE())
+         AND p.city IS NOT NULL AND p.city <> ''
+         AND c.is_active = 1
+       GROUP BY LOWER(p.city), c.slug`
+    );
+    for (const row of comboRows || []) {
+      const citySlug = String(row.city || "").trim().toLowerCase();
+      const catSlug = String(row.category_slug || "").trim().toLowerCase();
+      if (FALLBACK_LOCATION_SLUGS.includes(citySlug) && FALLBACK_CATEGORY_SLUGS.includes(catSlug)) {
+        const lastmod = row.lastmod ? new Date(row.lastmod).toISOString().split("T")[0] : today;
+        const pathKey = `/location/${citySlug}/${catSlug}`;
+        urlMap.set(pathKey, { loc: `${BASE_URL}${pathKey}`, lastmod, priority: "0.7" });
+      }
+    }
+  } catch (err) {
+    console.warn("[SEO] Location-category sitemap query fallback:", err.message);
+  }
+
+  const urls = Array.from(urlMap.values()).map((entry) => {
+    return `  <url>\n    <loc>${entry.loc}</loc>\n    <lastmod>${entry.lastmod}</lastmod>\n    <changefreq>daily</changefreq>\n    <priority>${entry.priority}</priority>\n  </url>`;
   }).join("\n");
 
   const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls}\n</urlset>`;
@@ -151,7 +193,7 @@ router.get("/sitemap-products-:partition.xml", async (req, res) => {
 
     const offset = (partition - 1) * ITEMS_PER_PRODUCT_SITEMAP;
     const [rows] = await pool.query(
-      `SELECT id, updated_at, created_at
+      `SELECT id, name, image_url, updated_at, created_at
        FROM products
        WHERE status IN ('active', 'available')
          AND (expiry_date IS NULL OR expiry_date >= CURDATE())
@@ -162,10 +204,17 @@ router.get("/sitemap-products-:partition.xml", async (req, res) => {
     const productUrls = (rows || []).map((row) => {
       const date = row.updated_at || row.created_at;
       const lastmodTag = date ? `\n    <lastmod>${new Date(date).toISOString().split("T")[0]}</lastmod>` : "";
-      return `  <url>\n    <loc>${BASE_URL}/product/${row.id}</loc>${lastmodTag}\n    <changefreq>daily</changefreq>\n    <priority>0.7</priority>\n  </url>`;
+      let imageTag = "";
+      if (row.image_url && typeof row.image_url === "string" && row.image_url.trim()) {
+        const rawImg = row.image_url.trim();
+        const absImg = rawImg.startsWith("http") ? rawImg : `${BASE_URL}${rawImg.startsWith("/") ? "" : "/"}${rawImg}`;
+        const safeCaption = escapeXml(row.name || "BYLOT discounted product");
+        imageTag = `\n    <image:image>\n      <image:loc>${escapeXml(absImg)}</image:loc>\n      <image:title>${safeCaption}</image:title>\n    </image:image>`;
+      }
+      return `  <url>\n    <loc>${BASE_URL}/product/${row.id}</loc>${lastmodTag}${imageTag}\n    <changefreq>daily</changefreq>\n    <priority>0.7</priority>\n  </url>`;
     });
 
-    const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${productUrls.join("\n")}\n</urlset>`;
+    const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">\n${productUrls.join("\n")}\n</urlset>`;
     res.header("Content-Type", "application/xml");
     res.header("Cache-Control", "public, max-age=3600");
     res.send(xml);
@@ -184,6 +233,7 @@ Allow: /category/
 Allow: /location/
 Allow: /product/
 Allow: /seller/
+Allow: /uploads/
 Allow: /about
 Allow: /contact
 Allow: /feedback
@@ -204,9 +254,54 @@ Disallow: /seller/orders
 Disallow: /api/
 Disallow: /private/
 Disallow: /reports/
-Disallow: /uploads/
 Disallow: /_vite/
 Disallow: /*.map$
+
+# Explicitly permit major search and AI discovery crawlers on public pages & product images
+User-agent: OAI-SearchBot
+Allow: /
+Allow: /uploads/
+Allow: /llms.txt
+Disallow: /admin
+Disallow: /api/
+Disallow: /private/
+Disallow: /reports/
+
+User-agent: GPTBot
+Allow: /
+Allow: /uploads/
+Allow: /llms.txt
+Disallow: /admin
+Disallow: /api/
+Disallow: /private/
+Disallow: /reports/
+
+User-agent: PerplexityBot
+Allow: /
+Allow: /uploads/
+Allow: /llms.txt
+Disallow: /admin
+Disallow: /api/
+Disallow: /private/
+Disallow: /reports/
+
+User-agent: ClaudeBot
+Allow: /
+Allow: /uploads/
+Allow: /llms.txt
+Disallow: /admin
+Disallow: /api/
+Disallow: /private/
+Disallow: /reports/
+
+User-agent: Google-Extended
+Allow: /
+Allow: /uploads/
+Allow: /llms.txt
+Disallow: /admin
+Disallow: /api/
+Disallow: /private/
+Disallow: /reports/
 
 Sitemap: ${BASE_URL}/sitemap.xml
 `;

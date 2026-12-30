@@ -5,6 +5,7 @@ Allow: /category/
 Allow: /location/
 Allow: /product/
 Allow: /seller/
+Allow: /uploads/
 Allow: /about
 Allow: /contact
 Allow: /feedback
@@ -25,8 +26,53 @@ Disallow: /seller/orders
 Disallow: /api/
 Disallow: /private/
 Disallow: /reports/
-Disallow: /uploads/
 Disallow: /_vite/
 Disallow: /*.map$
+
+# Explicitly permit major search and AI discovery crawlers on public pages & product images
+User-agent: OAI-SearchBot
+Allow: /
+Allow: /uploads/
+Allow: /llms.txt
+Disallow: /admin
+Disallow: /api/
+Disallow: /private/
+Disallow: /reports/
+
+User-agent: GPTBot
+Allow: /
+Allow: /uploads/
+Allow: /llms.txt
+Disallow: /admin
+Disallow: /api/
+Disallow: /private/
+Disallow: /reports/
+
+User-agent: PerplexityBot
+Allow: /
+Allow: /uploads/
+Allow: /llms.txt
+Disallow: /admin
+Disallow: /api/
+Disallow: /private/
+Disallow: /reports/
+
+User-agent: ClaudeBot
+Allow: /
+Allow: /uploads/
+Allow: /llms.txt
+Disallow: /admin
+Disallow: /api/
+Disallow: /private/
+Disallow: /reports/
+
+User-agent: Google-Extended
+Allow: /
+Allow: /uploads/
+Allow: /llms.txt
+Disallow: /admin
+Disallow: /api/
+Disallow: /private/
+Disallow: /reports/
 
 Sitemap: https://bylot.in/sitemap.xml

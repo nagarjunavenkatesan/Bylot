@@ -67,26 +67,49 @@ async function validateAndGetPageSeo(reqPath, query = {}) {
     return {
       status: 200,
       type: "website",
-      title: "Bylot – Buy Near-Expiry & Discounted Goods in Tamil Nadu | Save Up to 70%",
-      description: "Bylot is Tamil Nadu's premier hyperlocal marketplace for near-expiry, surplus, and discounted essentials. Connect with verified local stores to save up to 70%.",
+      title: "BYLOT – Discover Local Products, Exclusive Deals & Everyday Discounts",
+      description: "BYLOT connects buyers and sellers through a location-based platform in Tamil Nadu. Discover discounted groceries, milk, eggs, bread, bakery, vegetables, and near-expiry products nearby.",
       canonical: `${BASE_URL}/`,
       image: DEFAULT_IMAGE,
       robots: "index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1",
-      jsonLd: {
-        "@context": "https://schema.org",
-        "@type": "WebSite",
-        name: "Bylot",
-        url: BASE_URL,
-        inLanguage: "en-IN",
-        potentialAction: {
-          "@type": "SearchAction",
-          target: {
-            "@type": "EntryPoint",
-            urlTemplate: `${BASE_URL}/browse?q={search_term_string}`
-          },
-          "query-input": "required name=search_term_string"
+      ssrHeading: "Discover Local Products, Exclusive Deals and Everyday Discounts.",
+      ssrHighlights: [
+        "BYLOT connects buyers and sellers through a location-based platform.",
+        "Discover products at attractive prices, explore special offers and discounts, or list your own products to reach customers nearby.",
+        "Direct buyer-to-seller store discovery across Chennai, Coimbatore, Madurai, Trichy, Salem, and Tamil Nadu within 1–35 km."
+      ],
+      jsonLd: [
+        {
+          "@context": "https://schema.org",
+          "@type": "WebSite",
+          "@id": `${BASE_URL}/#website`,
+          name: "BYLOT",
+          alternateName: ["Bylot", "Bylot Marketplace"],
+          url: BASE_URL,
+          inLanguage: "en-IN",
+          publisher: { "@id": `${BASE_URL}/#organization` },
+          potentialAction: {
+            "@type": "SearchAction",
+            target: {
+              "@type": "EntryPoint",
+              urlTemplate: `${BASE_URL}/browse?q={search_term_string}`
+            },
+            "query-input": "required name=search_term_string"
+          }
+        },
+        {
+          "@context": "https://schema.org",
+          "@type": "Organization",
+          "@id": `${BASE_URL}/#organization`,
+          name: "BYLOT",
+          alternateName: ["Bylot", "Bylot Marketplace", "Bylot India", "Bylot Tamil Nadu"],
+          url: BASE_URL,
+          logo: `${BASE_URL}/bylot-logo.png`,
+          description: "BYLOT is Tamil Nadu's hyperlocal marketplace connecting buyers with neighborhood shops offering discounted groceries, dairy, bakery, and near-expiry essentials.",
+          founder: { "@type": "Person", name: "Nagarjuna B V" },
+          areaServed: { "@type": "State", name: "Tamil Nadu" }
         }
-      }
+      ]
     };
   }
 
@@ -228,10 +251,12 @@ async function validateAndGetPageSeo(reqPath, query = {}) {
       price: String(price),
       priceValidUntil: validUntil,
       itemCondition: "https://schema.org/NewCondition",
-      availability: product.stock_quantity > 0 ? "https://schema.org/InStock" : "https://schema.org/OutOfStock",
+      availability: (!isExpired && (product.status === "active" || product.status === "available") && product.stock_quantity > 0)
+        ? "https://schema.org/InStock"
+        : "https://schema.org/OutOfStock",
       seller: {
         "@type": "LocalBusiness",
-        name: product.seller_name || "Verified Bylot Seller"
+        name: product.seller_name || "Bylot Local Seller"
       }
     };
 
@@ -273,6 +298,12 @@ async function validateAndGetPageSeo(reqPath, query = {}) {
       robots: isAvailable
         ? "index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1"
         : "noindex, follow",
+      ssrHeading: product.name,
+      ssrHighlights: [
+        `Selling Price: ₹${price}${mrp ? ` (MRP ₹${mrp})` : ""}`,
+        `Category: ${product.category_name || "Groceries"} · Item ID: ${product.product_item_id || product.id}`,
+        `Seller: ${product.seller_name || "Bylot Local Seller"} · Valid until: ${validUntil}`
+      ],
       jsonLd: [productJsonLd, breadcrumbJsonLd]
     };
   }
@@ -345,8 +376,9 @@ async function validateAndGetPageSeo(reqPath, query = {}) {
   if (locationMatch) {
     const citySlug = locationMatch[1];
     const catSlug = locationMatch[2];
+    const isValidCat = !catSlug || FALLBACK_CATEGORY_SLUGS.includes(catSlug);
 
-    if (VALID_CITIES.includes(citySlug)) {
+    if (VALID_CITIES.includes(citySlug) && isValidCat) {
       const cleanCity = slugToTitle(citySlug);
       const cleanCat = catSlug ? slugToTitle(catSlug) : "";
       const canonicalUrl = `${BASE_URL}/location/${citySlug}${catSlug ? `/${catSlug}` : ""}`;
@@ -615,7 +647,42 @@ function renderHtmlWithSeo(htmlTemplate, seoOptions) {
     html = html.replace("</head>", `  ${jsonLdScript}\n</head>`);
   }
 
+  // Inject meaningful semantic HTML inside #root so non-JS crawlers and first-pass bots
+  // receive heading, description, key facts, and internal navigation links immediately.
+  // React 19 createRoot().render() cleanly replaces this placeholder on mount.
+  const isErrorOrPrivate = seoOptions.robots === "noindex, nofollow" || seoOptions.description === "Secure Bylot user portal.";
+  if (!isErrorOrPrivate) {
+    const ssrHtml = buildSsrFallbackBody(seoOptions);
+    if (ssrHtml) {
+      html = html.replace(/<div\s+id=["']?root["']?\s*><\/div>/i, () => `<div id="root">${ssrHtml}</div>`);
+    }
+  }
+
   return html;
+}
+
+function buildSsrFallbackBody(seoOptions = {}) {
+  const heading = escapeHtml(seoOptions.ssrHeading || seoOptions.title || "BYLOT Hyperlocal Marketplace");
+  const desc = escapeHtml(seoOptions.description || "");
+  const highlights = Array.isArray(seoOptions.ssrHighlights) ? seoOptions.ssrHighlights : [];
+  const listItems = highlights
+    .map((line) => `<li>${escapeHtml(line)}</li>`)
+    .join("");
+  const cityLinks = VALID_CITIES
+    .map((city) => `<a href="/location/${city}">${escapeHtml(slugToTitle(city))}</a>`)
+    .join(" · ");
+  const categoryLinks = FALLBACK_CATEGORY_SLUGS
+    .map((cat) => `<a href="/category/${cat}">${escapeHtml(slugToTitle(cat))}</a>`)
+    .join(" · ");
+
+  return `<main id="ssr-seo-shell" style="max-width:960px;margin:0 auto;padding:24px;font-family:system-ui,-apple-system,sans-serif">`
+    + `<header><a href="/">BYLOT</a> · <nav aria-label="Primary"><a href="/browse">Browse Deals</a> · <a href="/about">About</a> · <a href="/faq">FAQ</a> · <a href="/contact">Contact</a> · <a href="/terms">Terms</a> · <a href="/privacy">Privacy</a></nav></header>`
+    + `<h1>${heading}</h1>`
+    + (desc ? `<p>${desc}</p>` : "")
+    + (listItems ? `<ul>${listItems}</ul>` : "")
+    + `<section aria-label="Tamil Nadu Locations"><h2>Tamil Nadu Locations</h2><p>${cityLinks}</p></section>`
+    + `<section aria-label="Discount Categories"><h2>Discount Categories</h2><p>${categoryLinks}</p></section>`
+    + `</main>`;
 }
 
 function escapeHtml(str) {

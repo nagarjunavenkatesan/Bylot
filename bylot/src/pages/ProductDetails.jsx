@@ -151,15 +151,15 @@ const ProductDetails = () => {
                 <div className="details-grid">
                     <div className="product-image-section">
                         <img
-                            src={product.image || 'https://images.unsplash.com/photo-1542838132-92c53300491e?auto=format&fit=crop&w=800&q=80'}
-                            alt={product.name ? `${product.name} - Near-Expiry Product Deal` : 'Product Image'}
+                            src={product.image || '/hero-market.jpg'}
+                            alt={product.name ? `${product.name} - Near-Expiry Product Deal on BYLOT` : 'Product Image'}
                             className="main-image"
                             width="500"
                             height="400"
                             loading="eager"
                             fetchPriority="high"
                             decoding="async"
-                            onError={e => { e.target.onerror = null; e.target.src = 'https://images.unsplash.com/photo-1542838132-92c53300491e?auto=format&fit=crop&w=800&q=80'; }}
+                            onError={e => { e.currentTarget.onerror = null; e.currentTarget.src = '/hero-market.jpg'; }}
                         />
                     </div>
                     <div className="product-info-section">
@@ -193,7 +193,15 @@ const ProductDetails = () => {
                         </div>
                         <div className="info-row">
                             <span className="label">Seller:</span>
-                            <span className="value">{product.seller_name || 'Unknown Seller'}</span>
+                            <span className="value">
+                                {product.seller_id ? (
+                                    <Link to={`/seller/${product.seller_id}`} style={{ color: 'var(--primary)', fontWeight: 700, textDecoration: 'underline' }}>
+                                        {product.seller_name || 'View Seller Storefront'}
+                                    </Link>
+                                ) : (
+                                    product.seller_name || 'Local Seller'
+                                )}
+                            </span>
                         </div>
                         <div className="description-block">
                             <h3>Description</h3>
@@ -212,6 +220,13 @@ const ProductDetails = () => {
                         </div>
                     </div>
                 </div>
+                <nav aria-label="Explore related deals" style={{ marginTop: '2rem', paddingTop: '1.25rem', borderTop: '1px solid var(--border)', display: 'flex', flexWrap: 'wrap', gap: '0.65rem', fontSize: '0.9rem' }}>
+                    <Link to={`/category/${(product.category || 'daily-essentials').toLowerCase().replace(/\s+/g, '-')}`} className="btn btn-outline btn-sm">
+                        More {product.category || 'Daily Essentials'} Deals
+                    </Link>
+                    <Link to="/browse" className="btn btn-outline btn-sm">Browse All Tamil Nadu Deals</Link>
+                    <Link to="/faq" className="btn btn-outline btn-sm">Buyer &amp; Expiry Safety FAQ</Link>
+                </nav>
             </div>
         </PageTransition>
     );

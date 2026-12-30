@@ -86,8 +86,12 @@ export function useSEO(seoConfig = {}) {
 
     // Twitter Card
     setMeta('twitter:card', 'summary_large_image');
-    setMeta('twitter:site', SITE.twitterHandle);
-    setMeta('twitter:creator', SITE.twitterHandle);
+    if (SITE.twitterHandle) {
+      setMeta('twitter:site', SITE.twitterHandle);
+      setMeta('twitter:creator', SITE.twitterHandle);
+    } else {
+      document.head.querySelectorAll('meta[name="twitter:site"], meta[name="twitter:creator"]').forEach((el) => el.remove());
+    }
     setMeta('twitter:title', title);
     setMeta('twitter:description', description);
     setMeta('twitter:image', image);

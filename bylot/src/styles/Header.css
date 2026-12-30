@@ -23,12 +23,15 @@ body.dark-mode .header {
     align-items: center;
 }
 
+.logo .brand-wordmark,
 .logo h1 {
     font-size: 1.48rem;
     font-weight: 800;
     margin: 0;
     letter-spacing: -0.04em;
     color: var(--text-main);
+    display: inline-block;
+    line-height: 1.1;
 }
 
 .nav {

@@ -3,11 +3,13 @@ const app = require("../app");
 
 describe("SEO & SPA 404 Route Handling Integration Tests", () => {
   describe("GET /robots.txt", () => {
-    it("should return HTTP 200 text/plain with Sitemap location and Disallow rules", async () => {
+    it("should return HTTP 200 text/plain with Sitemap location, public uploads access, and Disallow rules", async () => {
       const res = await request(app).get("/robots.txt");
       expect(res.status).toBe(200);
       expect(res.headers["content-type"]).toMatch(/text\/plain/);
       expect(res.text).toContain("User-agent: *");
+      expect(res.text).toContain("Allow: /uploads/");
+      expect(res.text).toContain("User-agent: OAI-SearchBot");
       expect(res.text).toContain("Disallow: /admin");
       expect(res.text).toContain("Disallow: /api/");
       expect(res.text).toContain("Disallow: /private/");
@@ -210,9 +212,31 @@ describe("SEO & SPA 404 Route Handling Integration Tests", () => {
         expect(activeRes.text).toContain('"@type":"BreadcrumbList"');
         expect(activeRes.text).toContain(`"priceValidUntil":"${nextWeek}"`);
         expect(activeRes.text).toContain('hreflang="en-IN"');
+        expect(activeRes.text).toContain('id="ssr-seo-shell"');
+        expect(activeRes.text).toContain("Fresh Filter Coffee");
       } finally {
         pool.query = originalQuery;
       }
+    });
+
+    it("should return HTTP 404 for invalid category under a valid Tamil Nadu city and HTTP 200 for valid combo", async () => {
+      const invalidCombo = await request(app).get("/location/chennai/nonexistent-category-xyz");
+      expect(invalidCombo.status).toBe(404);
+      expect(invalidCombo.text).toContain('name="robots" content="noindex, nofollow"');
+
+      const validCombo = await request(app).get("/location/chennai/dairy");
+      expect(validCombo.status).toBe(200);
+      expect(validCombo.text).toContain("Discounted Dairy in Chennai");
+    });
+
+    it("should render semantic SSR body shell and verified BYLOT Organization schema on homepage", async () => {
+      const res = await request(app).get("/");
+      expect(res.status).toBe(200);
+      expect(res.text).toContain('id="ssr-seo-shell"');
+      expect(res.text).toContain("<h1>");
+      expect(res.text).toContain('"@type":"Organization"');
+      expect(res.text).toContain('"name":"BYLOT"');
+      expect(res.text).not.toContain("twitter.com/bylot_in");
     });
   });
 });

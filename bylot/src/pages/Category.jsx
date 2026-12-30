@@ -43,6 +43,7 @@ const Category = () => {
     const categoryName = CATEGORY_SLUG_MAP[formattedSlug] || slugToTitle(formattedSlug);
 
     const [products, setProducts] = useState([]);
+    const [paginationMeta, setPaginationMeta] = useState({ page: 1, totalPages: 1, total: 0, hasMore: false, approximate: false });
     const [currentPage, setCurrentPage] = useState(1);
     const [pageSize, setPageSize] = useState(12);
     const [loading, setLoading] = useState(true);
@@ -52,14 +53,14 @@ const Category = () => {
         setLoading(true);
         setFetchError(null);
         try {
-            const result = await fetchProductsPage({ page: 1, limit: 50 });
-            const allProducts = Array.isArray(result?.items) ? result.items : [];
-            const filtered = allProducts.filter(p => {
-                if (!p) return false;
-                if (!p.category) return true;
-                return p.category.toLowerCase() === categoryName.toLowerCase();
+            const result = await fetchProductsPage({
+                page: currentPage,
+                limit: pageSize,
+                category: formattedSlug,
             });
-            setProducts(filtered);
+            const items = Array.isArray(result?.items) ? result.items : [];
+            setProducts(items);
+            setPaginationMeta(result?.meta || { page: currentPage, totalPages: 1, total: items.length, hasMore: false, approximate: false });
         } catch (err) {
             console.error('Error fetching category products:', err);
             setFetchError(err.message || 'Unable to load category deals.');
@@ -67,15 +68,18 @@ const Category = () => {
         } finally {
             setLoading(false);
         }
-    }, [categoryName]);
+    }, [formattedSlug, currentPage, pageSize]);
 
     useEffect(() => {
         setCurrentPage(1);
+    }, [formattedSlug]);
+
+    useEffect(() => {
         loadCategoryProducts();
     }, [loadCategoryProducts]);
 
-    const totalPages = Math.max(1, Math.ceil(products.length / pageSize));
-    const pagedProducts = products.slice((currentPage - 1) * pageSize, currentPage * pageSize);
+    const totalPages = Math.max(1, Number(paginationMeta.totalPages) || 1);
+    const pagedProducts = products;
 
     const seoProps = categorySEO(categoryName, formattedSlug, products.length);
 
@@ -132,10 +136,12 @@ const Category = () => {
                             ))}
                         </div>
                         <Pagination
-                            page={currentPage}
+                            page={paginationMeta.page || currentPage}
                             totalPages={totalPages}
-                            totalItems={products.length}
+                            totalItems={Math.max(products.length, Number(paginationMeta.total) || 0)}
                             pageSize={pageSize}
+                            hasMore={Boolean(paginationMeta.hasMore)}
+                            approximate={Boolean(paginationMeta.approximate)}
                             onPageChange={(nextPage) => {
                                 setCurrentPage(nextPage);
                                 window.scrollTo({ top: 0, behavior: 'smooth' });

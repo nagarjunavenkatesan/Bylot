@@ -294,8 +294,8 @@ const Home = ({ isBrowse = false }) => {
     const homeFaqItems = CORE_FAQS.slice(0, 5);
     const homeSEO = isBrowse
         ? pageSEO({
-            title: 'Browse Discounted Groceries & Near-Expiry Items in Tamil Nadu',
-            description: "Explore fresh produce, dairy, bakery, untouched food, and daily essentials at up to 70% off from verified local sellers across Tamil Nadu.",
+            title: 'Browse Discounted Groceries & Near-Expiry Deals in Tamil Nadu | BYLOT',
+            description: "Explore local discounts on groceries, milk, eggs, bread, bakery, vegetables, untouched food, and daily essentials from sellers near you on BYLOT.",
             path: '/browse',
             noindex: hasFilterQuery,
             structuredData: [
@@ -304,8 +304,8 @@ const Home = ({ isBrowse = false }) => {
             ],
         })
         : pageSEO({
-            title: 'Hyperlocal Discount & Near-Expiry Marketplace in Tamil Nadu',
-            description: "Bylot is Tamil Nadu's hyperlocal marketplace for near-expiry, surplus and discounted goods. Save up to 70% on fresh produce, dairy, bakery, untouched food and daily essentials within 1-35 km.",
+            title: 'BYLOT – Discover Local Products, Exclusive Deals & Everyday Discounts',
+            description: "BYLOT connects buyers and sellers through a location-based platform in Tamil Nadu. Discover discounted groceries, milk, eggs, bread, bakery, vegetables, and near-expiry deals nearby.",
             path: '/',
             structuredData: [
                 ...(itemListSchema ? [itemListSchema] : []),
@@ -332,13 +332,13 @@ const Home = ({ isBrowse = false }) => {
                                     <span style={{ whiteSpace: 'nowrap' }}>1–35 KM PICKUP</span>
                                 </motion.span>
                                 <motion.h1 variants={heroItemVariants}>
-                                    Daily Groceries &amp; Fresh Surplus,{' '}
-                                    <span className="highlight">Up to 70% Off</span>
+                                    Discover Local Products,{' '}
+                                    <span className="highlight">Exclusive Deals and Everyday Discounts.</span>
                                 </motion.h1>
                                 <motion.p variants={heroItemVariants}>
-                                    Unlock daily store markdowns from verified supermarkets, dairies, and bakeries across{' '}
-                                    <strong>Chennai, Coimbatore, Madurai, Trichy &amp; Tamil Nadu</strong>—fresh produce,
-                                    milk, baked loaves, and untouched food via direct store pickup with zero delivery fees.
+                                    <strong>BYLOT</strong> connects buyers and sellers through a location-based platform.
+                                    Discover products at attractive prices, explore special offers and discounts, or list
+                                    your own products to reach customers nearby.
                                 </motion.p>
 
                                 {/* Integrated Search Input */}
@@ -763,7 +763,7 @@ const Home = ({ isBrowse = false }) => {
                                     <div className="step-icon">03</div>
                                     <div className="step-card-body">
                                         <h3>Direct Pickup &amp; Zero Markup</h3>
-                                        <p>Coordinate pickup directly with verified local stores—save up to 70% on MRP while cutting neighborhood food waste.</p>
+                                        <p>Coordinate pickup directly with local stores—discover attractive prices while cutting neighborhood food waste.</p>
                                     </div>
                                 </Card>
                             </motion.div>

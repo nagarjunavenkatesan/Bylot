@@ -7,13 +7,14 @@
 
 export const SITE = {
   name:          'Bylot',
-  tagline:       'India\'s Hyperlocal Discount & Surplus Marketplace',
+  brandName:     'BYLOT',
+  tagline:       'Tamil Nadu Hyperlocal Discount & Near-Expiry Marketplace',
   url:           (typeof import.meta !== 'undefined' && import.meta.env?.VITE_SITE_URL) || 'https://bylot.in',
-  description:   "Bylot is Tamil Nadu's premier hyperlocal marketplace for near-expiry, surplus, and discounted essentials. Connect with verified local stores in Chennai, Coimbatore, Madurai & Trichy to save up to 70% while reducing food waste.",
-  twitterHandle: '@bylot_in',
+  description:   "BYLOT connects buyers and sellers through a location-based platform across Tamil Nadu. Discover discounted groceries, milk, eggs, bread, bakery, vegetables, and near-expiry essentials nearby.",
+  twitterHandle: '',
   locale:        'en_IN',
   currency:      'INR',
-  logoUrl:       '/og-image.png',
+  logoUrl:       '/bylot-logo.png',
   ogImage:       '/og-image.png',
   themeColor:    '#0F766E',
   email:         'nagarjunavenkatesan@gmail.com',
@@ -56,8 +57,8 @@ export function pageSEO({
   structuredData = null,
 } = {}) {
   const fullTitle = title
-    ? `${title} | ${SITE.name}`
-    : `${SITE.name} – ${SITE.tagline}`;
+    ? (/^bylot\b|\|\s*bylot\s*$/i.test(title) ? title : `${title} | ${SITE.name}`)
+    : `${SITE.brandName} – ${SITE.tagline}`;
 
   const cleanDescription = description || SITE.description;
   const canonicalUrl = canonical(path);
@@ -109,20 +110,32 @@ export function productSEO(product) {
   const description = `Buy ${product.name} at ₹${price}${mrp ? ` (MRP ₹${mrp})` : ''}${locationText}. ${product.description ? product.description.slice(0, 140) : 'Fresh surplus and near-expiry deals verified on Bylot.'}`;
   const image = product.image_url || product.image || `${SITE.url}${SITE.ogImage}`;
   const path = `/product/${product.id}`;
+  const rawExpiry = product.expiry_date || product.expiry;
+  const parsedExpiry = rawExpiry ? new Date(rawExpiry) : null;
+  const isExpired = Boolean(
+    product.isExpired ||
+    product.status === 'expired' ||
+    product.status === 'deleted' ||
+    product.status === 'inactive' ||
+    (parsedExpiry && !Number.isNaN(parsedExpiry.getTime()) && parsedExpiry < new Date())
+  );
+  const isPublicStatus = !product.status || product.status === 'active' || product.status === 'available';
+  const hasStock = product.stock_quantity === undefined || Number(product.stock_quantity) > 0;
+  const isIndexable = isPublicStatus && !isExpired;
 
   const offer = {
     '@type': 'Offer',
     url: canonical(path),
     priceCurrency: 'INR',
     price: String(price),
-    priceValidUntil: formatIsoDate(product.expiry_date || product.expiry, 30),
+    priceValidUntil: formatIsoDate(rawExpiry, 30),
     itemCondition: 'https://schema.org/NewCondition',
-    availability: (product.stock_quantity === undefined || product.stock_quantity > 0)
+    availability: (!isExpired && isPublicStatus && hasStock)
       ? 'https://schema.org/InStock'
       : 'https://schema.org/OutOfStock',
     seller: {
       '@type': 'LocalBusiness',
-      name: product.seller_name || 'Verified Bylot Seller',
+      name: product.seller_name || 'Bylot Local Seller',
     },
   };
 
@@ -150,6 +163,8 @@ export function productSEO(product) {
     path,
     image,
     type: 'product',
+    noindex: !isIndexable,
+    robots: isIndexable ? undefined : 'noindex, follow',
     structuredData,
   });
 }
@@ -191,8 +206,8 @@ export function locationSEO(cityName, citySlug, categoryName = '') {
     : `Discounted Groceries & Near-Expiry Stores in ${cleanCity} | Bylot`;
 
   const description = cleanCat
-    ? `Shop discounted ${cleanCat.toLowerCase()} and surplus food items near you in ${cleanCity}. Save up to 70% off MRP from verified local sellers.`
-    : `Discover surplus groceries, near-expiry food items, bakery, and daily essentials at up to 70% off from local shops in ${cleanCity}.`;
+    ? `Shop discounted ${cleanCat.toLowerCase()} and surplus food items near you in ${cleanCity}. Save up to 70% off MRP from local sellers on BYLOT.`
+    : `Discover local products, near-expiry food items, bakery, and everyday essentials at attractive discounts from nearby shops in ${cleanCity} on BYLOT.`;
 
   const breadcrumbItems = [
     { name: 'Home', path: '/' },
@@ -254,7 +269,6 @@ export function sellerSEO(seller) {
       description: seller.description || description,
       image,
       url: canonical(path),
-      telephone: seller.phone || '',
       address: {
         '@type': 'PostalAddress',
         addressLocality: city,
@@ -363,6 +377,18 @@ export const CORE_FAQS = [
   {
     question: 'How can I report an inaccurate listing, expired item, or bug?',
     answer: 'Click Report Fraud directly on any product card to flag a suspicious or expired item, submit suggestions quickly on the Feedback page (/feedback), or write to nagarjunavenkatesan@gmail.com.'
+  },
+  {
+    question: 'Where can I find discounted groceries nearby?',
+    answer: 'Open BYLOT (/browse) and tap Enable GPS or select a city in Tamil Nadu such as Chennai, Coimbatore, Madurai, Trichy, or Salem to find active grocery and daily-essential markdowns within 1 to 35 km.'
+  },
+  {
+    question: 'Which shops sell discounted vegetables, milk, and bakery items on BYLOT?',
+    answer: 'Independent neighborhood vegetable vendors, local dairies, kirana stores, supermarkets, and bakeries across Tamil Nadu list surplus vegetables, fresh dairy, eggs, and baked loaves at 30% to 70% off under /category/vegetables, /category/dairy, and /category/bakery.'
+  },
+  {
+    question: 'How can I buy from BYLOT and pick up items directly?',
+    answer: 'Choose any discounted item on BYLOT, check its Item ID, MRP savings, and best-before date, then open the seller storefront to coordinate direct shop pickup with zero extra delivery markup.'
   }
 ];
 
@@ -372,9 +398,14 @@ export const CORE_FAQS = [
 export const ORGANISATION_SD = {
   '@context': 'https://schema.org',
   '@type': 'Organization',
-  name: SITE.name,
+  '@id': `${SITE.url}/#organization`,
+  name: SITE.brandName,
+  alternateName: ['Bylot', 'Bylot Marketplace', 'Bylot India', 'Bylot Tamil Nadu'],
   url: SITE.url,
-  logo: `${SITE.url}${SITE.logoUrl}`,
+  logo: {
+    '@type': 'ImageObject',
+    url: `${SITE.url}${SITE.logoUrl}`,
+  },
   description: SITE.description,
   email: SITE.email,
   founder: { '@type': 'Person', name: SITE.founder },
@@ -401,7 +432,6 @@ export const ORGANISATION_SD = {
     availableLanguage: ['English', 'Tamil'],
   },
   sameAs: [
-    'https://twitter.com/bylot_in',
     'https://github.com/nagarjunavenkatesan/Bylot'
   ],
 };
@@ -412,9 +442,12 @@ export const ORGANISATION_SD = {
 export const WEBSITE_SD = {
   '@context': 'https://schema.org',
   '@type': 'WebSite',
-  name: SITE.name,
+  '@id': `${SITE.url}/#website`,
+  name: SITE.brandName,
+  alternateName: ['Bylot', 'Bylot Marketplace'],
   url: SITE.url,
   inLanguage: 'en-IN',
+  publisher: { '@id': `${SITE.url}/#organization` },
   potentialAction: {
     '@type': 'SearchAction',
     target: {

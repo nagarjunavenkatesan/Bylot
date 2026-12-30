@@ -4,6 +4,9 @@ import './index.css'
 import App from './App.jsx'
 import { AuthProvider } from './context/AuthContext';
 import GoogleProvider from './components/GoogleProvider';
+import { initPrivacySafeAnalytics } from './utils/analytics';
+
+initPrivacySafeAnalytics(import.meta.env.VITE_GA4_MEASUREMENT_ID);
 
 class ErrorBoundary extends Component {
   constructor(props) {

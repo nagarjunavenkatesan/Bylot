@@ -1,40 +1,49 @@
 import React from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
-import { motion } from 'framer-motion';
+import { useParams, useNavigate, Link } from 'react-router-dom';
+import { motion, useReducedMotion } from 'framer-motion';
 import Button from '../components/Button';
 import PageTransition from '../components/PageTransition';
+import ProductCard from '../components/ProductCard';
 import SEOHead from '../components/SEOHead';
 import { sellerSEO, pageSEO } from '../utils/seo';
-import { apiRequest } from '../api/backendApi';
+import { fetchProductsPage } from '../api/backendApi';
+import { FIGMA_EASE } from '../utils/motionPresets';
 import '../styles/SellerDetails.css';
 import NotFound from './NotFound';
 
 const SellerDetails = () => {
     const { id } = useParams();
     const navigate = useNavigate();
+    const shouldReduceMotion = useReducedMotion();
     const [seller, setSeller] = React.useState(null);
+    const [sellerProducts, setSellerProducts] = React.useState([]);
     const [loading, setLoading] = React.useState(true);
     const [error, setError] = React.useState(null);
 
     React.useEffect(() => {
-        // Fetch a product from this seller to get seller info (public endpoint)
-        apiRequest(`/api/products?sellerId=${id}&limit=1`)
-            .then(json => {
-                const list = Array.isArray(json?.data) ? json.data : [];
+        let mounted = true;
+        fetchProductsPage({ sellerId: id, limit: 12 })
+            .then(result => {
+                if (!mounted) return;
+                const list = Array.isArray(result?.items) ? result.items : [];
                 const product = list[0];
                 if (!product) throw new Error('Seller not found');
+                setSellerProducts(list);
                 setSeller({
-                    displayName: product.seller_name || 'Verified Seller',
-                    joined: 'Bylot Merchant',
-                    location: product.city || product.location || 'Location not set',
-                    description: 'No description provided yet.',
-                    image: `https://ui-avatars.com/api/?name=${encodeURIComponent(product.seller_name || 'S')}&background=random`,
-                    phone: null,
-                    email: null,
+                    displayName: product.seller_name || 'BYLOT Local Seller',
+                    joined: 'BYLOT Local Storefront',
+                    location: product.city || product.location || 'Tamil Nadu',
+                    description: `Active discounted and near-expiry product listings from ${product.seller_name || 'this local seller'} on BYLOT.`,
+                    image: '/bylot-logo.png',
                 });
             })
-            .catch(err => setError(err.message))
-            .finally(() => setLoading(false));
+            .catch(err => {
+                if (mounted) setError(err.message);
+            })
+            .finally(() => {
+                if (mounted) setLoading(false);
+            });
+        return () => { mounted = false; };
     }, [id]);
 
     const seoProps = seller
@@ -58,32 +67,57 @@ const SellerDetails = () => {
         <PageTransition>
             <SEOHead {...seoProps} />
             <div className="seller-details-page container">
+                <nav aria-label="Breadcrumb" style={{ marginBottom: '1rem', fontSize: '0.9rem', color: 'var(--text-muted)' }}>
+                    <Link to="/" style={{ color: 'var(--primary)', textDecoration: 'none' }}>Home</Link>
+                    <span style={{ margin: '0 0.5rem' }}>/</span>
+                    <Link to="/browse" style={{ color: 'var(--primary)', textDecoration: 'none' }}>Stores</Link>
+                    <span style={{ margin: '0 0.5rem' }}>/</span>
+                    <span style={{ fontWeight: 600 }}>{seller.displayName}</span>
+                </nav>
                 <Button variant="secondary" onClick={() => navigate(-1)} className="back-btn">&larr; Back</Button>
-                <motion.div className="seller-card" initial={{ opacity: 0, y: 30 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.5 }}>
+                <motion.div
+                    className="seller-card"
+                    initial={shouldReduceMotion ? false : { opacity: 0, y: 16 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.35, ease: FIGMA_EASE }}
+                >
                     <div className="seller-header">
-                        <img src={seller.image} alt={seller.displayName} className="seller-image" />
+                        <img
+                            src={seller.image}
+                            alt={`${seller.displayName} storefront on BYLOT`}
+                            className="seller-image"
+                            width="72"
+                            height="72"
+                            loading="lazy"
+                            decoding="async"
+                        />
                         <div className="seller-info">
                             <h1>{seller.displayName}</h1>
                             <p className="location">{seller.location}</p>
-                            <div className="rating"><span className="star">✓</span> Verified Merchant</div>
+                            <div className="rating"><span className="star">✓</span> {seller.joined}</div>
                         </div>
                     </div>
                     <div className="seller-body">
-                        <h3>About Seller</h3>
+                        <h3>About Store</h3>
                         <p>{seller.description}</p>
-                        <div className="contact-info">
-                            <h3>Contact Information</h3>
-                            <div className="contact-item">
-                                <span className="icon">📞</span>
-                                {seller.phone ? <a href={`tel:${seller.phone}`}>{seller.phone}</a> : <span className="text-muted">Not provided</span>}
-                            </div>
-                            <div className="contact-item">
-                                <span className="icon">✉️</span>
-                                {seller.email ? <a href={`mailto:${seller.email}`}>{seller.email}</a> : <span className="text-muted">Not provided</span>}
-                            </div>
-                        </div>
+                        <p style={{ color: 'var(--text-muted)', fontSize: '0.9rem', marginTop: '0.6rem' }}>
+                            Browse this store&apos;s active discounted listings below and check product details for direct pickup coordination.
+                        </p>
                     </div>
                 </motion.div>
+
+                {sellerProducts.length > 0 && (
+                    <section style={{ marginTop: '2rem' }} aria-label={`Active deals from ${seller.displayName}`}>
+                        <h2 className="section-title" style={{ textAlign: 'left', fontSize: '1.35rem', marginBottom: '1rem' }}>
+                            Active Deals from {seller.displayName} ({sellerProducts.length})
+                        </h2>
+                        <div className="listings-grid">
+                            {sellerProducts.map(item => (
+                                <ProductCard key={item.id} product={item} />
+                            ))}
+                        </div>
+                    </section>
+                )}
             </div>
         </PageTransition>
     );

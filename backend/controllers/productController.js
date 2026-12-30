@@ -56,6 +56,8 @@ function buildListCacheKey(prefix, query = {}) {
     "cursor",
     "afterId",
     "categoryId",
+    "category",
+    "city",
     "sellerId",
     "minPrice",
     "maxPrice",
@@ -149,6 +151,23 @@ async function listProducts(req, customWhere = [], customParams = []) {
   if (categoryId && Number.isInteger(Number(categoryId))) {
     where.push("p.category_id = ?");
     params.push(Number(categoryId));
+  }
+
+  const rawCategory = getParam(req.query.category);
+  if (rawCategory && typeof rawCategory === "string" && rawCategory.trim() && rawCategory.trim().toLowerCase() !== "all") {
+    const cleanCat = rawCategory.trim().toLowerCase();
+    const mappedSlug = cleanCat === "groceries" ? "daily-essentials" : cleanCat;
+    const catNameGuess = mappedSlug.replace(/-/g, " ");
+    where.push("p.category_id IN (SELECT id FROM categories WHERE is_active = 1 AND (LOWER(slug) IN (?, ?) OR LOWER(name) = ?))");
+    params.push(cleanCat, mappedSlug, catNameGuess);
+  }
+
+  const rawCity = getParam(req.query.city);
+  if (rawCity && typeof rawCity === "string" && rawCity.trim()) {
+    const cleanCity = rawCity.trim().toLowerCase();
+    const cityPattern = `${escapeLike(cleanCity)}%`;
+    where.push("(LOWER(p.city) = ? OR LOWER(p.locality) LIKE ? OR LOWER(p.district) LIKE ?)");
+    params.push(cleanCity, cityPattern, cityPattern);
   }
 
   const sellerId = getParam(req.query.sellerId);
