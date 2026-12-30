@@ -44,10 +44,10 @@ function App() {
   const [theme, setTheme] = useState(() => localStorage.getItem('bylot-theme') || 'light');
 
   useEffect(() => {
-    // Ensure browser tab re-fetches and uses current eagle favicon
+    // Ensure browser tab uses the current Bylot shopping-bag favicon
     const icon = document.querySelector("link[rel*='icon']");
     if (icon) {
-      icon.href = `${import.meta.env.BASE_URL}favicon.svg?v=eagle-2`;
+      icon.href = `${import.meta.env.BASE_URL}favicon.svg?v=bag-1`;
     }
   }, []);
 

@@ -1,6 +1,6 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
-import { AnimatePresence, motion } from 'framer-motion';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { useNavigate, useSearchParams, Link } from 'react-router-dom';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import Button from '../components/Button';
 import Card from '../components/Card';
 import ProductCard from '../components/ProductCard';
@@ -11,7 +11,15 @@ import { apiRequest, fetchProductsPage, fetchNearbyProductsPage, adminDeleteProd
 import { useAuth } from '../context/AuthContext';
 import { useLocation, PRESET_CITIES } from '../context/LocationContext';
 import SEOHead from '../components/SEOHead';
-import { pageSEO, itemListSEO, breadcrumbSEO } from '../utils/seo';
+import { pageSEO, itemListSEO, breadcrumbSEO, faqSEO, CORE_FAQS, TAMIL_NADU_CITIES } from '../utils/seo';
+import {
+    FIGMA_SPRING,
+    heroContainerVariants,
+    heroItemVariants,
+    heroVisualVariants,
+    gridContainerVariants,
+    gridItemVariants,
+} from '../utils/motionPresets';
 import '../styles/Home.css';
 import '../styles/Browse.css';
 
@@ -52,7 +60,7 @@ const Home = ({ isBrowse = false }) => {
     const navigate = useNavigate();
     const [searchParams, setSearchParams] = useSearchParams();
 
-    const { coords, status: locationStatus, loading: locationLoading, requestLocation, setManualLocation } = useLocation();
+    const { coords, loading: locationLoading, requestLocation, setManualLocation } = useLocation();
 
     const [searchQuery, setSearchQuery] = useState('');
     const [debouncedSearchQuery, setDebouncedSearchQuery] = useState('');
@@ -66,6 +74,15 @@ const Home = ({ isBrowse = false }) => {
 
     const [selectedCategory, setSelectedCategory] = useState('All');
     const [maxDistance, setMaxDistance] = useState(15);
+    const [debouncedMaxDistance, setDebouncedMaxDistance] = useState(15);
+    const requestIdRef = useRef(0);
+
+    useEffect(() => {
+        const timer = setTimeout(() => {
+            setDebouncedMaxDistance(maxDistance);
+        }, 220);
+        return () => clearTimeout(timer);
+    }, [maxDistance]);
     const [sortBy, setSortBy] = useState('recommended');
     const [currentPage, setCurrentPage] = useState(() => {
         const raw = parseInt(searchParams.get('page') || '1', 10);
@@ -116,13 +133,16 @@ const Home = ({ isBrowse = false }) => {
     }, [setSearchParams]);
 
     // Load paginated products from backend
+    const effectiveDistance = coords ? debouncedMaxDistance : null;
+
     const loadProducts = useCallback(async () => {
+        const reqId = ++requestIdRef.current;
         setLoadingProducts(true);
         setFetchError(null);
         try {
             let result;
             if (coords) {
-                result = await fetchNearbyProductsPage(coords.latitude, coords.longitude, maxDistance, {
+                result = await fetchNearbyProductsPage(coords.latitude, coords.longitude, effectiveDistance, {
                     page: currentPage,
                     limit: pageSize,
                 });
@@ -147,11 +167,13 @@ const Home = ({ isBrowse = false }) => {
                 }
                 result = await fetchProductsPage(queryParams);
             }
+            if (reqId !== requestIdRef.current) return;
             setProducts(Array.isArray(result?.items) ? result.items : []);
             if (result?.meta) {
                 setPaginationMeta(result.meta);
             }
         } catch (err) {
+            if (reqId !== requestIdRef.current) return;
             console.error('Error fetching products:', err);
             setFetchError({
                 message: err.message || 'Unable to fetch products from backend',
@@ -159,9 +181,11 @@ const Home = ({ isBrowse = false }) => {
             });
             setProducts([]);
         } finally {
-            setLoadingProducts(false);
+            if (reqId === requestIdRef.current) {
+                setLoadingProducts(false);
+            }
         }
-    }, [coords, maxDistance, currentPage, pageSize, sortBy, debouncedSearchQuery, selectedCategory, categoryIdMap]);
+    }, [coords, effectiveDistance, currentPage, pageSize, sortBy, debouncedSearchQuery, selectedCategory, categoryIdMap]);
 
     useEffect(() => {
         if (!locationLoading) {
@@ -259,31 +283,19 @@ const Home = ({ isBrowse = false }) => {
         });
     }, [products, debouncedSearchQuery, selectedCategory, maxDistance, coords, sortBy]);
 
-    const containerVariants = {
-        hidden: { opacity: 0 },
-        visible: {
-            opacity: 1,
-            transition: { staggerChildren: 0.1 }
-        }
-    };
-
-    const itemVariants = {
-        hidden: { opacity: 0, y: 20 },
-        visible: {
-            opacity: 1,
-            y: 0,
-            transition: { duration: 0.4, ease: "easeOut" }
-        }
-    };
+    const shouldReduceMotion = useReducedMotion();
+    const containerVariants = gridContainerVariants;
+    const itemVariants = gridItemVariants;
 
     const itemListSchema = filteredProducts.length > 0
         ? itemListSEO(filteredProducts, isBrowse ? 'Discounted & Near-Expiry Products' : 'Featured Surplus Products')
         : null;
     const hasFilterQuery = Boolean(searchParams.get('q') || searchParams.get('category') || searchParams.get('page'));
+    const homeFaqItems = CORE_FAQS.slice(0, 5);
     const homeSEO = isBrowse
         ? pageSEO({
-            title: 'Browse Discounted Groceries & Near-Expiry Items',
-            description: "Explore fresh produce, dairy, bakery, untouched food, and daily essentials at up to 70% off from local sellers in Tamil Nadu.",
+            title: 'Browse Discounted Groceries & Near-Expiry Items in Tamil Nadu',
+            description: "Explore fresh produce, dairy, bakery, untouched food, and daily essentials at up to 70% off from verified local sellers across Tamil Nadu.",
             path: '/browse',
             noindex: hasFilterQuery,
             structuredData: [
@@ -293,145 +305,161 @@ const Home = ({ isBrowse = false }) => {
         })
         : pageSEO({
             title: 'Hyperlocal Discount & Near-Expiry Marketplace in Tamil Nadu',
-            description: "Bylot is Tamil Nadu's hyperlocal marketplace for near-expiry, surplus and discounted goods. Save up to 70% on fresh produce, dairy, bakery and daily essentials.",
+            description: "Bylot is Tamil Nadu's hyperlocal marketplace for near-expiry, surplus and discounted goods. Save up to 70% on fresh produce, dairy, bakery, untouched food and daily essentials within 1-35 km.",
             path: '/',
-            structuredData: itemListSchema,
+            structuredData: [
+                ...(itemListSchema ? [itemListSchema] : []),
+                faqSEO(homeFaqItems),
+            ],
         });
 
-    return (
+        return (
         <PageTransition>
             <SEOHead {...homeSEO} />
             <div className="home-browsing-page">
-                {/* ── Hero Banner Section ────────────────────────────────── */}
-                <section className="hero" style={{ minHeight: 'auto', padding: '2.5rem 0 1.5rem 0', position: 'relative', overflow: 'hidden' }}>
-                    <div className="google-orbit-container">
-                        <div className="google-shape google-shape-blue" style={{ opacity: 0.25 }} />
-                        <div className="google-shape google-shape-green" style={{ opacity: 0.25 }} />
-                    </div>
-                    <div className="container hero-content" style={{ position: 'relative', zIndex: 2 }}>
-                        <div className="hero-text">
-                            <h1 style={{ fontSize: '3.2rem', marginBottom: '1rem' }}>
-                                Save Food. Save Money. <span className="highlight">Stop Waste.</span>
-                            </h1>
-                            <p style={{ fontSize: '1.15rem', marginBottom: '1.5rem' }}>
-                                Discover fresh surplus produce, bakery items, dairy & daily essentials from local stores at up to 70% off near you.
-                            </p>
-
-                            {/* Hero Search Box */}
+                {/* ── Commercial Editorial Hero Banner (Figma Page 3 + Motion) ── */}
+                <section className="hero commerce-hero">
+                    <div className="container">
+                        <div className="commerce-banner">
                             <motion.div
-                                className="hero-search-box"
-                                initial={{ opacity: 0, scale: 0.95 }}
-                                animate={{ opacity: 1, scale: 1 }}
-                                transition={{ delay: 0.3 }}
-                                style={{
-                                    display: 'flex',
-                                    gap: '10px',
-                                    background: 'var(--bg-glass)',
-                                    backdropFilter: 'blur(10px)',
-                                    padding: '8px 12px',
-                                    borderRadius: 'var(--radius-xl)',
-                                    border: '1px solid rgba(255, 255, 255, 0.2)',
-                                    boxShadow: 'var(--shadow-md)',
-                                    maxWidth: '600px',
-                                    marginBottom: '1.5rem'
-                                }}
+                                className="hero-text"
+                                variants={heroContainerVariants}
+                                initial={shouldReduceMotion ? false : 'hidden'}
+                                animate="visible"
                             >
-                                <span style={{ fontSize: '1.3rem', alignSelf: 'center', marginLeft: '6px' }}>🔍</span>
-                                <input
-                                    type="text"
-                                    placeholder="Search milk, bread, tomatoes, fruits..."
-                                    value={searchQuery}
-                                    onChange={e => {
-                                        setSearchQuery(e.target.value);
-                                        if (currentPage !== 1) updatePageQueryParam(1);
-                                    }}
-                                    style={{
-                                        border: 'none',
-                                        background: 'transparent',
-                                        width: '100%',
-                                        fontSize: '1rem',
-                                        color: 'var(--text-main)',
-                                        outline: 'none'
-                                    }}
-                                />
-                                {searchQuery && (
-                                    <button
-                                        onClick={() => {
-                                            setSearchQuery('');
+                                <motion.span className="commerce-kicker" variants={heroItemVariants}>
+                                    TAMIL NADU&apos;S HYPERLOCAL CLEARANCE MARKET ·{' '}
+                                    <span style={{ whiteSpace: 'nowrap' }}>1–35 KM PICKUP</span>
+                                </motion.span>
+                                <motion.h1 variants={heroItemVariants}>
+                                    Daily Groceries &amp; Fresh Surplus,{' '}
+                                    <span className="highlight">Up to 70% Off</span>
+                                </motion.h1>
+                                <motion.p variants={heroItemVariants}>
+                                    Unlock daily store markdowns from verified supermarkets, dairies, and bakeries across{' '}
+                                    <strong>Chennai, Coimbatore, Madurai, Trichy &amp; Tamil Nadu</strong>—fresh produce,
+                                    milk, baked loaves, and untouched food via direct store pickup with zero delivery fees.
+                                </motion.p>
+
+                                {/* Integrated Search Input */}
+                                <motion.div className="hero-search-box hero-search-pill" variants={heroItemVariants}>
+                                    <input
+                                        type="text"
+                                        aria-label="Search deals by product or store"
+                                        placeholder="Search milk, bread, tomatoes, untouched food..."
+                                        value={searchQuery}
+                                        onChange={e => {
+                                            setSearchQuery(e.target.value);
                                             if (currentPage !== 1) updatePageQueryParam(1);
                                         }}
-                                        style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: '1.1rem', color: 'var(--text-muted)' }}
+                                        className="hero-search-input"
+                                    />
+                                    {searchQuery && (
+                                        <button
+                                            type="button"
+                                            aria-label="Clear search"
+                                            onClick={() => {
+                                                setSearchQuery('');
+                                                if (currentPage !== 1) updatePageQueryParam(1);
+                                            }}
+                                            className="hero-search-clear"
+                                        >
+                                            ✕
+                                        </button>
+                                    )}
+                                    <button
+                                        type="button"
+                                        className="hero-search-go"
+                                        onClick={() => {
+                                            const el = document.getElementById('deals-results-heading');
+                                            if (el) el.scrollIntoView({ behavior: 'smooth' });
+                                        }}
                                     >
-                                        ✕
+                                        Search Deals
                                     </button>
-                                )}
+                                </motion.div>
+
+                                <motion.div className="hero-buttons" variants={heroItemVariants}>
+                                    <Button variant="primary" size="md" onClick={handleStartSelling}>
+                                        Sell Surplus Stock
+                                    </Button>
+                                    <button
+                                        type="button"
+                                        className="btn btn-secondary"
+                                        onClick={() => {
+                                            const el = document.getElementById('how-it-works-section');
+                                            if (el) el.scrollIntoView({ behavior: 'smooth' });
+                                        }}
+                                    >
+                                        How Bylot Works
+                                    </button>
+                                </motion.div>
+
+                                <motion.div className="commerce-trust-strip" variants={heroItemVariants}>
+                                    <span className="commerce-trust-item">
+                                        <span className="commerce-trust-check" aria-hidden="true">✓</span>
+                                        Clear Expiry Dates &amp; Item ID
+                                    </span>
+                                    <span className="commerce-trust-item">
+                                        <span className="commerce-trust-check" aria-hidden="true">✓</span>
+                                        Direct Store Pickup
+                                    </span>
+                                    <span className="commerce-trust-item">
+                                        <span className="commerce-trust-check" aria-hidden="true">✓</span>
+                                        Zero Middleman Markup
+                                    </span>
+                                </motion.div>
                             </motion.div>
 
                             <motion.div
-                                className="hero-buttons"
-                                initial={{ opacity: 0, y: 15 }}
-                                animate={{ opacity: 1, y: 0 }}
-                                transition={{ delay: 0.4 }}
+                                className="commerce-visual-card"
+                                variants={heroVisualVariants}
+                                initial={shouldReduceMotion ? false : 'hidden'}
+                                animate="visible"
+                                whileHover={shouldReduceMotion ? undefined : { y: -3, transition: FIGMA_SPRING }}
                             >
-                                <Button variant="secondary" size="md" onClick={handleStartSelling}>
-                                    🏪 Sell Your Surplus Items
-                                </Button>
-                                <button
-                                    className="btn btn-outline"
-                                    onClick={() => {
-                                        const el = document.getElementById('how-it-works-section');
-                                        if (el) el.scrollIntoView({ behavior: 'smooth' });
+                                <img
+                                    src="/hero-market.jpg"
+                                    alt="Fresh near-expiry groceries, vegetables, bakery, and dairy discounts from local Tamil Nadu stores on Bylot"
+                                    width="560"
+                                    height="340"
+                                    fetchPriority="high"
+                                    decoding="async"
+                                    onError={e => {
+                                        e.currentTarget.onerror = null;
+                                        e.currentTarget.src = 'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" width="560" height="340" viewBox="0 0 560 340"%3E%3Crect width="560" height="340" rx="12" fill="%23f2ece1"/%3E%3Ctext x="50%25" y="50%25" dominant-baseline="middle" text-anchor="middle" fill="%230f766e" font-family="sans-serif" font-size="22" font-weight="bold"%3EBylot Fresh Local Deals%3C/text%3E%3C/svg%3E';
                                     }}
-                                >
-                                    💡 How Bylot Works
-                                </button>
+                                />
+                                <div className="commerce-visual-caption">
+                                    <span className="commerce-live-label">
+                                        <span className="commerce-live-dot" aria-hidden="true" />
+                                        Live Store Markdowns · Clear Expiry Dates
+                                    </span>
+                                    <span className="commerce-visual-tag">Up to 70% Off</span>
+                                </div>
                             </motion.div>
                         </div>
-
-                        <motion.div
-                            className="hero-image"
-                            initial={{ opacity: 0, scale: 0.9 }}
-                            animate={{ opacity: 1, scale: 1 }}
-                            transition={{ duration: 0.8 }}
-                        >
-                            <img
-                                src="https://images.unsplash.com/photo-1542838132-92c53300491e?auto=format&fit=crop&w=800&q=75"
-                                alt="Fresh discount groceries"
-                                width="560"
-                                height="340"
-                                fetchPriority="high"
-                                decoding="async"
-                                onError={e => {
-                                    e.currentTarget.onerror = null;
-                                    e.currentTarget.src = 'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" width="560" height="340" viewBox="0 0 560 340"%3E%3Crect width="560" height="340" rx="24" fill="%23eef2ff"/%3E%3Ctext x="50%25" y="50%25" dominant-baseline="middle" text-anchor="middle" fill="%234f46e5" font-family="sans-serif" font-size="22" font-weight="bold"%3EBylot Fresh Local Deals%3C/text%3E%3C/svg%3E';
-                                }}
-                                style={{ borderRadius: 'var(--radius-lg)', boxShadow: 'var(--shadow-lg)', maxHeight: '340px', objectFit: 'cover' }}
-                            />
-                        </motion.div>
                     </div>
                 </section>
 
                 {/* ── Main Browsing Area ───────────────────────────────────── */}
                 <section className="browse-page container" style={{ paddingTop: '1rem' }}>
-                    {/* Location bar */}
-                    <div className="location-bar">
-                        {locationLoading ? (
-                            <span className="loc-chip loc-chip--loading">🔄 Detecting your GPS location…</span>
-                        ) : coords ? (
-                            <span className="loc-chip loc-chip--active">
-                                📡 {locationStatus === 'manual' ? 'City Set' : 'GPS Active'}
-                                <button className="loc-chip-btn" onClick={requestLocation}>Refresh GPS</button>
-                            </span>
-                        ) : (
-                            <span className="loc-chip loc-chip--off">
-                                📍 No Location Detected
-                                <button className="loc-chip-btn" onClick={requestLocation}>Enable GPS</button>
-                                <button className="loc-chip-btn" onClick={() => setShowCityPicker(p => !p)}>
-                                    {showCityPicker ? 'Close Cities' : 'Select City'}
-                                </button>
-                            </span>
-                        )}
-                    </div>
+                    {/* Location bar (shown only when GPS is loading or not yet detected) */}
+                    {!coords && (
+                        <div className="location-bar">
+                            {locationLoading ? (
+                                <span className="loc-chip loc-chip--loading">🔄 Detecting your GPS location…</span>
+                            ) : (
+                                <span className="loc-chip loc-chip--off">
+                                    📍 No Location Detected
+                                    <button className="loc-chip-btn" onClick={requestLocation}>Enable GPS</button>
+                                    <button className="loc-chip-btn" onClick={() => setShowCityPicker(p => !p)}>
+                                        {showCityPicker ? 'Close Cities' : 'Select City'}
+                                    </button>
+                                </span>
+                            )}
+                        </div>
+                    )}
 
                     {/* City picker dropdown */}
                     <AnimatePresence>
@@ -461,50 +489,36 @@ const Home = ({ isBrowse = false }) => {
                         )}
                     </AnimatePresence>
 
-                    {/* Category Pills Bar */}
-                    <div
-                        style={{
-                            display: 'flex',
-                            gap: '0.6rem',
-                            overflowX: 'auto',
-                            paddingBottom: '1rem',
-                            marginBottom: '1rem',
-                            scrollbarWidth: 'none'
-                        }}
-                    >
-                        {CATEGORIES.map(cat => (
-                            <button
-                                key={cat}
-                                onClick={() => {
-                                    setSelectedCategory(cat);
-                                    if (currentPage !== 1) updatePageQueryParam(1);
-                                }}
-                                style={{
-                                    padding: '0.5rem 1.1rem',
-                                    borderRadius: 'var(--radius-full)',
-                                    border: selectedCategory === cat ? '2px solid var(--primary)' : '1px solid rgba(150,150,150,0.2)',
-                                    background: selectedCategory === cat ? 'var(--primary)' : 'var(--bg-surface)',
-                                    color: selectedCategory === cat ? '#fff' : 'var(--text-main)',
-                                    fontWeight: '700',
-                                    fontSize: '0.9rem',
-                                    cursor: 'pointer',
-                                    whiteSpace: 'nowrap',
-                                    transition: 'all 0.2s ease',
-                                    boxShadow: selectedCategory === cat ? 'var(--shadow-glow)' : 'none'
-                                }}
-                            >
-                                {cat === 'All' ? '🛍️ All Deals' :
-                                 cat === 'Dairy' ? '🥛 Dairy' :
-                                 cat === 'Vegetables' ? '🥦 Vegetables' :
-                                 cat === 'Fruits' ? '🍎 Fruits' :
-                                 cat === 'Bakery' ? '🍞 Bakery' :
-                                 cat === 'Daily Essentials' ? '⚡ Daily Essentials' :
-                                 cat === 'Near Expiry' ? '⏰ Expiring Soon' :
-                                 cat === 'Discount Products' ? '🔥 Discount Products' :
-                                 cat === 'Untouched Food' ? '🍱 Untouched Food' :
-                                 cat === 'Corporate Clearance' ? '🏢 Corporate Clearance' : cat}
-                            </button>
-                        ))}
+                    {/* Category Pills Bar (Figma Smart-Animate Tabs) */}
+                    <div className="category-rail" role="tablist" aria-label="Filter deals by category">
+                        {CATEGORIES.map(cat => {
+                            const isActive = selectedCategory === cat;
+                            return (
+                                <motion.button
+                                    key={cat}
+                                    type="button"
+                                    role="tab"
+                                    aria-selected={isActive}
+                                    whileTap={shouldReduceMotion ? undefined : { scale: 0.97 }}
+                                    className={`category-pill${isActive ? ' active' : ''}`}
+                                    onClick={() => {
+                                        setSelectedCategory(cat);
+                                        if (currentPage !== 1) updatePageQueryParam(1);
+                                    }}
+                                >
+                                    {isActive && (
+                                        <motion.span
+                                            layoutId="homeCategoryActivePill"
+                                            className="category-pill-bg"
+                                            transition={shouldReduceMotion ? { duration: 0 } : FIGMA_SPRING}
+                                        />
+                                    )}
+                                    <span className="category-pill-label">
+                                        {cat === 'All' ? 'All Deals' : cat === 'Near Expiry' ? 'Expiring Soon' : cat}
+                                    </span>
+                                </motion.button>
+                            );
+                        })}
                     </div>
 
                     {/* Filter & Control Bar */}
@@ -579,7 +593,7 @@ const Home = ({ isBrowse = false }) => {
                                         }}
                                         className="distance-slider"
                                         style={{
-                                            background: `linear-gradient(to right,#6366f1 0%,#ec4899 ${(maxDistance/35)*100}%,#e2e8f0 ${(maxDistance/35)*100}%,#e2e8f0 100%)`
+                                            background: `linear-gradient(to right,#0f766e 0%,#d97706 ${(maxDistance/35)*100}%,rgba(150,150,150,0.22) ${(maxDistance/35)*100}%,rgba(150,150,150,0.22) 100%)`
                                         }}
                                     />
                                     <span className="distance-value">{maxDistance} km</span>
@@ -623,7 +637,7 @@ const Home = ({ isBrowse = false }) => {
                     </div>
 
                     {/* Product Grid */}
-                    {loadingProducts ? (
+                    {loadingProducts && products.length === 0 ? (
                         <div style={{ display: 'flex', justifyContent: 'center', padding: '4rem' }}>
                             <Loader />
                         </div>
@@ -654,8 +668,12 @@ const Home = ({ isBrowse = false }) => {
                         <motion.div
                             className="listings-grid"
                             variants={containerVariants}
-                            initial="hidden"
+                            initial={shouldReduceMotion ? false : 'hidden'}
                             animate="visible"
+                            style={{
+                                opacity: loadingProducts ? 0.72 : 1,
+                                transition: 'opacity 140ms ease',
+                            }}
                         >
                             {filteredProducts.length > 0 ? (
                                 filteredProducts.map(item => (
@@ -688,7 +706,7 @@ const Home = ({ isBrowse = false }) => {
                         </motion.div>
                     )}
 
-                    {!loadingProducts && !fetchError && (filteredProducts.length > 0 || currentPage > 1) && (
+                    {!(loadingProducts && products.length === 0) && !fetchError && (filteredProducts.length > 0 || currentPage > 1) && (
                         <Pagination
                             page={paginationMeta.page || currentPage}
                             totalPages={filteredProducts.length === 0 && currentPage === 1 ? 1 : (paginationMeta.totalPages || 1)}
@@ -713,38 +731,113 @@ const Home = ({ isBrowse = false }) => {
                 </section>
 
                 {/* ── How Bylot Works Section ────────────────────────────── */}
-                <section id="how-it-works-section" className="section how-it-works" style={{ paddingTop: '5rem', paddingBottom: '4rem' }}>
+                <section id="how-it-works-section" className="section how-it-works" style={{ paddingTop: '1.75rem', paddingBottom: '1.5rem' }}>
                     <div className="container">
                         <h2 className="section-title">How Bylot Works</h2>
                         <motion.div
                             className="steps-grid"
                             variants={containerVariants}
-                            initial="hidden"
-                            whileInView="visible"
-                            viewport={{ once: true, amount: 0.3 }}
+                            initial={shouldReduceMotion ? false : 'hidden'}
+                            animate="visible"
                         >
                             <motion.div variants={itemVariants} style={{ height: '100%' }}>
                                 <Card className="step-card" style={{ height: '100%' }}>
-                                    <div className="step-icon">📸</div>
-                                    <h3>1. Sellers List Items</h3>
-                                    <p>Local grocery stores, bakeries, and farmers list near-expiry or surplus goods at discounted prices.</p>
+                                    <div className="step-icon">01</div>
+                                    <div className="step-card-body">
+                                        <h3>Sellers List Items</h3>
+                                        <p>Local grocery stores, bakeries, dairies, and farms in Tamil Nadu publish near-expiry or surplus goods at discounted prices.</p>
+                                    </div>
                                 </Card>
                             </motion.div>
                             <motion.div variants={itemVariants} style={{ height: '100%' }}>
                                 <Card className="step-card" style={{ height: '100%' }}>
-                                    <div className="step-icon">📍</div>
-                                    <h3>2. Buyers Discover Nearby</h3>
-                                    <p>Customers browse deals sorted by GPS proximity (1-35 km), category, and discount percentage.</p>
+                                    <div className="step-icon">02</div>
+                                    <div className="step-card-body">
+                                        <h3>Buyers Discover Nearby</h3>
+                                        <p>Shoppers filter live deals by GPS radius (1–35 km), category, expiry window, and percentage discount.</p>
+                                    </div>
                                 </Card>
                             </motion.div>
                             <motion.div variants={itemVariants} style={{ height: '100%' }}>
                                 <Card className="step-card" style={{ height: '100%' }}>
-                                    <div className="step-icon">🤝</div>
-                                    <h3>3. Save Money & Stop Waste</h3>
-                                    <p>Purchase directly online or contact sellers for quick pickup. Save money while protecting the environment!</p>
+                                    <div className="step-icon">03</div>
+                                    <div className="step-card-body">
+                                        <h3>Direct Pickup &amp; Zero Markup</h3>
+                                        <p>Coordinate pickup directly with verified local stores—save up to 70% on MRP while cutting neighborhood food waste.</p>
+                                    </div>
                                 </Card>
                             </motion.div>
                         </motion.div>
+                    </div>
+                </section>
+
+                {/* ── SEO / AEO / GEO Knowledge & Local Directory Hub ────── */}
+                <section className="section seo-content-hub" aria-labelledby="bylot-guide-heading">
+                    <div className="container">
+                        <h2 id="bylot-guide-heading" className="section-title" style={{ marginBottom: '0.85rem' }}>
+                            Bylot Tamil Nadu Marketplace Guide
+                        </h2>
+                        <div className="seo-hub-grid">
+                            <article className="seo-info-card">
+                                <h3>Why Bylot Connects Buyers &amp; Local Stores Directly</h3>
+                                <p>
+                                    <strong>Bylot</strong> is Tamil Nadu&apos;s hyperlocal surplus and near-expiry marketplace founded by <strong>Nagarjuna B V</strong>. Every day, trusted neighborhood supermarkets, dairies, bakeries, and caterers mark down safe, consumable stock before its best-before date.
+                                </p>
+                                <p>
+                                    Instead of adding delivery commissions or middleman markups, Bylot shows each product&apos;s unique <strong>Item ID</strong>, original MRP, clear expiry date, and store distance (1–35 km) so buyers save up to 70% directly with nearby merchants.
+                                </p>
+                                <div className="seo-inline-links">
+                                    <Link to="/about" className="seo-pill-link">About Bylot</Link>
+                                    <Link to="/sell" className="seo-pill-link">Sell Surplus Stock</Link>
+                                    <Link to="/faq" className="seo-pill-link">Buyer &amp; Safety FAQ</Link>
+                                    <Link to="/feedback" className="seo-pill-link">Share Feedback</Link>
+                                </div>
+                            </article>
+
+                            <article className="seo-info-card">
+                                <h3>Explore Local Deals Across Tamil Nadu Cities &amp; Categories</h3>
+                                <p className="seo-sublead">
+                                    Jump directly to hyperlocal discount hubs in your city or browse top surplus categories:
+                                </p>
+                                <div className="seo-link-group" aria-label="Tamil Nadu city deal pages">
+                                    {TAMIL_NADU_CITIES.map(city => (
+                                        <Link
+                                            key={city.slug}
+                                            to={`/location/${city.slug}`}
+                                            className="seo-pill-link"
+                                            title={`Near-expiry and surplus store deals in ${city.name}, Tamil Nadu`}
+                                        >
+                                            📍 {city.name}
+                                        </Link>
+                                    ))}
+                                </div>
+                                <div className="seo-link-group" style={{ marginTop: '0.6rem' }} aria-label="Bylot category deal pages">
+                                    <Link to="/category/dairy" className="seo-pill-link">🥛 Dairy</Link>
+                                    <Link to="/category/vegetables" className="seo-pill-link">🥦 Vegetables</Link>
+                                    <Link to="/category/fruits" className="seo-pill-link">🍎 Fruits</Link>
+                                    <Link to="/category/bakery" className="seo-pill-link">🍞 Bakery</Link>
+                                    <Link to="/category/daily-essentials" className="seo-pill-link">⚡ Daily Essentials</Link>
+                                    <Link to="/category/untouched-food" className="seo-pill-link">🍱 Untouched Food</Link>
+                                    <Link to="/category/near-expiry" className="seo-pill-link">⏰ Near Expiry</Link>
+                                    <Link to="/category/corporate-clearance" className="seo-pill-link">🏢 Corporate Clearance</Link>
+                                </div>
+                            </article>
+                        </div>
+
+                        <div className="seo-faq-box">
+                            <div className="seo-faq-header">
+                                <h3>Quick Answers About Bylot</h3>
+                                <Link to="/faq" className="seo-faq-more">View all FAQs &rarr;</Link>
+                            </div>
+                            <div className="seo-faq-list">
+                                {homeFaqItems.map((faq, idx) => (
+                                    <details key={idx} className="faq-accordion-item" open={idx === 0}>
+                                        <summary>{faq.question}</summary>
+                                        <p>{faq.answer}</p>
+                                    </details>
+                                ))}
+                            </div>
+                        </div>
                     </div>
                 </section>
             </div>

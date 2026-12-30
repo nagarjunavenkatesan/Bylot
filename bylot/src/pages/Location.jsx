@@ -6,7 +6,7 @@ import ProductCard from '../components/ProductCard';
 import Pagination from '../components/Pagination';
 import Loader from '../components/Loader';
 import { fetchProductsPage } from '../api/backendApi';
-import { locationSEO, slugToTitle, itemListSEO } from '../utils/seo';
+import { locationSEO, slugToTitle, itemListSEO, TAMIL_NADU_CITIES } from '../utils/seo';
 import NotFound from './NotFound';
 import '../styles/Browse.css';
 
@@ -154,6 +154,28 @@ const Location = () => {
                         </div>
                     </div>
                 )}
+
+                <section className="card" style={{ padding: '1.5rem', marginTop: '2rem', borderRadius: '12px' }} aria-label={`${cityName} marketplace overview`}>
+                    <h2 style={{ fontSize: '1.2rem', color: 'var(--primary)', marginBottom: '0.5rem' }}>
+                        Near-Expiry &amp; Surplus Store Deals in {cityName}, Tamil Nadu
+                    </h2>
+                    <p style={{ color: 'var(--text-main)', lineHeight: '1.62', fontSize: '0.94rem', marginBottom: '0.75rem' }}>
+                        Shoppers in {cityName} ({TAMIL_NADU_CITIES.find(c => c.slug === citySlug)?.areaHint || `${cityName} local neighborhoods`}) can save 30% to 70% off MRP on groceries, dairy, fresh fruits, vegetables, bakery surplus, and untouched food directly from nearby shops without delivery markups.
+                    </p>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.45rem', marginBottom: '0.65rem' }}>
+                        <Link to={`/location/${citySlug}/dairy`} style={{ padding: '0.28rem 0.65rem', borderRadius: '999px', background: 'var(--primary-soft)', color: 'var(--primary)', fontWeight: 700, fontSize: '0.78rem', textDecoration: 'none' }}>{cityName} Dairy</Link>
+                        <Link to={`/location/${citySlug}/bakery`} style={{ padding: '0.28rem 0.65rem', borderRadius: '999px', background: 'var(--primary-soft)', color: 'var(--primary)', fontWeight: 700, fontSize: '0.78rem', textDecoration: 'none' }}>{cityName} Bakery</Link>
+                        <Link to={`/location/${citySlug}/vegetables`} style={{ padding: '0.28rem 0.65rem', borderRadius: '999px', background: 'var(--primary-soft)', color: 'var(--primary)', fontWeight: 700, fontSize: '0.78rem', textDecoration: 'none' }}>{cityName} Vegetables</Link>
+                        <Link to={`/location/${citySlug}/untouched-food`} style={{ padding: '0.28rem 0.65rem', borderRadius: '999px', background: 'var(--primary-soft)', color: 'var(--primary)', fontWeight: 700, fontSize: '0.78rem', textDecoration: 'none' }}>{cityName} Untouched Food</Link>
+                    </div>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.45rem' }}>
+                        {TAMIL_NADU_CITIES.filter(c => c.slug !== citySlug).slice(0, 6).map(other => (
+                            <Link key={other.slug} to={`/location/${other.slug}`} style={{ fontSize: '0.8rem', color: 'var(--text-muted)', textDecoration: 'underline' }}>
+                                {other.name}
+                            </Link>
+                        ))}
+                    </div>
+                </section>
             </div>
         </PageTransition>
     );

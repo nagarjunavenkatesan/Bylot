@@ -16,7 +16,7 @@
     border: none;
     padding: 0.75rem 1.25rem;
     border-radius: 50px;
-    box-shadow: 0 4px 15px rgba(99, 102, 241, 0.4);
+    box-shadow: 0 6px 18px rgba(15, 118, 110, 0.38);
     cursor: pointer;
     transition: transform 0.2s, box-shadow 0.2s;
     font-weight: 600;
@@ -24,7 +24,7 @@
 
 .ai-fab:hover {
     transform: translateY(-2px);
-    box-shadow: 0 6px 20px rgba(99, 102, 241, 0.5);
+    box-shadow: 0 8px 24px rgba(15, 118, 110, 0.48);
 }
 
 .fab-icon {

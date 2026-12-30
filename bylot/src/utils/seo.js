@@ -15,7 +15,7 @@ export const SITE = {
   currency:      'INR',
   logoUrl:       '/og-image.png',
   ogImage:       '/og-image.png',
-  themeColor:    '#4F46E5',
+  themeColor:    '#0F766E',
   email:         'nagarjunavenkatesan@gmail.com',
   founder:       'Nagarjuna B V',
 };
@@ -267,6 +267,105 @@ export function sellerSEO(seller) {
   return pageSEO({ title, description, path, image, structuredData });
 }
 
+export const TAMIL_NADU_CITIES = [
+  { name: 'Chennai', slug: 'chennai', areaHint: 'T. Nagar, Anna Nagar, Velachery, Adyar & Tambaram neighborhood stores' },
+  { name: 'Coimbatore', slug: 'coimbatore', areaHint: 'RS Puram, Gandhipuram, Peelamedu & Saravanampatti bakeries and marts' },
+  { name: 'Madurai', slug: 'madurai', areaHint: 'Anna Nagar, KK Nagar, Simmakkal & Tirupparankundram local shops' },
+  { name: 'Trichy', slug: 'trichy', areaHint: 'Thillai Nagar, Srirangam, Cantonment & K.K. Nagar grocery sellers' },
+  { name: 'Salem', slug: 'salem', areaHint: 'Fairlands, Hasthampatti, Suramangalam & Ammapet daily essentials' },
+  { name: 'Tirunelveli', slug: 'tirunelveli', areaHint: 'Palayamkottai, Junction & Vannarpettai local produce and dairy' },
+  { name: 'Erode', slug: 'erode', areaHint: 'Perundurai Road, Brough Road & Sampath Nagar surplus groceries' },
+  { name: 'Vellore', slug: 'vellore', areaHint: 'Katpadi, Gandhi Nagar, Sathuvachari & Bagayam food deals' },
+  { name: 'Thanjavur', slug: 'thanjavur', areaHint: 'Medical College Road, Membalam & Srinivasapuram neighborhood deals' },
+  { name: 'Thoothukudi', slug: 'thoothukudi', areaHint: 'Bryant Nagar, Millerpuram & Palayamkottai Road discount markets' },
+];
+
+export const CATEGORY_GUIDES = {
+  'groceries': {
+    summary: 'Save on packaged staples, cooking oils, grains, condiments, and household daily essentials listed directly by Tamil Nadu neighborhood kirana stores and supermarkets.',
+    tip: 'Always check pack seals, MRP vs. selling price, and remaining best-before dates before pickup.',
+  },
+  'daily-essentials': {
+    summary: 'Everyday kitchen staples, beverages, snacks, and household goods at 30%–70% off from local stores clearing excess shelf stock.',
+    tip: 'Great for immediate home consumption or bulk pantry restocking at reduced retail cost.',
+  },
+  'near-expiry': {
+    summary: 'Items approaching their best-before or use-by window that remain safe for timely consumption, priced steeply below MRP to prevent avoidable retail waste.',
+    tip: 'Look at the colour-coded expiry card on each product to plan same-day or same-week use.',
+  },
+  'discount-products': {
+    summary: 'Promotional surplus, seasonal overstock, and store-wide clearance deals across packaged foods, drinks, and everyday necessities.',
+    tip: 'Use the Highest Discount sort filter to surface the largest verified percentage savings first.',
+  },
+  'dairy': {
+    summary: 'Short-shelf-life milk, curd, paneer, butter, cheese, and yogurt released daily by local dairies and chill-chain shops in Tamil Nadu.',
+    tip: 'Pick up refrigerated dairy items promptly and verify cold storage condition with the seller.',
+  },
+  'vegetables': {
+    summary: 'Farm-fresh greens, tomatoes, onions, potatoes, and seasonal harvest surplus sold by neighborhood vendors and vegetable markets before end of day.',
+    tip: 'Filter within 1–10 km GPS radius to find crisp evening vegetable clearances close to home.',
+  },
+  'fruits': {
+    summary: 'Ripe mangoes, bananas, apples, citrus, and seasonal fruit boxes offered at clearance rates when ready to eat immediately.',
+    tip: 'Ideal for fresh smoothies, desserts, and family fruit bowls at a fraction of market price.',
+  },
+  'bakery': {
+    summary: 'Fresh artisan breads, buns, cakes, pastries, biscuits, and savoury bakes cleared daily by neighborhood bakeries to avoid overnight leftovers.',
+    tip: 'Afternoon and evening visits often yield the widest selection of freshly discounted baked goods.',
+  },
+  'untouched-food': {
+    summary: 'Hygienically prepared, unserved surplus meals and packaged catering portions shared safely while still fresh, reducing edible food waste across Tamil Nadu.',
+    tip: 'Check exact listing timestamps and coordinate quick direct pickup with the listed verified host or store.',
+  },
+  'corporate-clearance': {
+    summary: 'Bulk cartons, distributor overstock, and brand clearance lots listed directly by wholesalers and institutional suppliers.',
+    tip: 'Ideal for community groups, hostels, small cafes, and families sharing multi-pack savings.',
+  },
+};
+
+export const CORE_FAQS = [
+  {
+    question: 'What is Bylot and how does it work?',
+    answer: 'Bylot (https://bylot.in) is a hyperlocal marketplace in Tamil Nadu connecting local grocery stores, bakeries, dairies, and farmers with nearby shoppers. Sellers list surplus, untouched food, and near-expiry products at 30% to 70% off MRP, and buyers discover deals within a 1–35 km GPS radius.'
+  },
+  {
+    question: 'Are near-expiry products on Bylot safe to consume?',
+    answer: 'Yes. Legitimate near-expiry items are still within their legal consumption window and are safe when used before the listed expiry date. Every Bylot card highlights the Item ID, formatted expiry date, and Fresh, Near Expiry, or Expired badge, plus a Report Fraud option if a listing ever looks inaccurate.'
+  },
+  {
+    question: 'How much money can buyers save on Bylot?',
+    answer: 'Shoppers typically save 30% to 70% below standard retail MRP across groceries, dairy, fresh fruits, vegetables, bakery surplus, untouched food, and corporate clearance stock.'
+  },
+  {
+    question: 'Does Bylot charge delivery fees or online payment commissions?',
+    answer: 'No. Bylot operates as a direct buyer-to-seller discovery platform without forcing an extra delivery surcharge or mandatory online checkout gateway. Buyers contact or visit the local seller directly to confirm availability and complete the purchase.'
+  },
+  {
+    question: 'Where is Bylot service currently available?',
+    answer: 'Bylot currently operates across Tamil Nadu, including Chennai, Coimbatore, Madurai, Trichy, Salem, Tirunelveli, Erode, Vellore, Thanjavur, and Thoothukudi, with GPS proximity filtering from 1 km up to 35 km.'
+  },
+  {
+    question: 'What is the Untouched Food category on Bylot?',
+    answer: 'Untouched Food features hygienically prepared, unserved surplus food and sealed meal packs offered while still fresh so good food reaches local people at unbeatable prices instead of going to waste.'
+  },
+  {
+    question: 'How do local shops and sellers list items on Bylot?',
+    answer: 'Local shopkeepers, bakeries, and distributors sign up via email or Google Sign-In, verify their seller profile with a phone number, and publish products on the Sell page with photos, MRP, discounted selling price, stock count, expiry date, and shop location.'
+  },
+  {
+    question: 'What is the difference between Best Before and Expiry / Use-By dates?',
+    answer: 'Use-By (Expiry) dates indicate food safety deadlines for perishables like dairy or baked items, while Best-Before dates refer to peak taste or texture in shelf-stable goods. Bylot displays explicit date labels so buyers can make informed choices.'
+  },
+  {
+    question: 'Can I use the same Bylot account on mobile web and Android?',
+    answer: 'Yes. Both the Bylot website (https://bylot.in) and the Bylot Android app share one unified account, authentication, seller inventory, and real-time product database.'
+  },
+  {
+    question: 'How can I report an inaccurate listing, expired item, or bug?',
+    answer: 'Click Report Fraud directly on any product card to flag a suspicious or expired item, submit suggestions quickly on the Feedback page (/feedback), or write to nagarjunavenkatesan@gmail.com.'
+  }
+];
+
 /**
  * Organization structured data (injected once globally).
  */
@@ -279,7 +378,28 @@ export const ORGANISATION_SD = {
   description: SITE.description,
   email: SITE.email,
   founder: { '@type': 'Person', name: SITE.founder },
-  areaServed: { '@type': 'State', name: 'Tamil Nadu' },
+  areaServed: {
+    '@type': 'State',
+    name: 'Tamil Nadu',
+    containsPlace: TAMIL_NADU_CITIES.map(city => ({
+      '@type': 'City',
+      name: city.name,
+    })),
+  },
+  knowsAbout: [
+    'Near-expiry grocery discounts',
+    'Surplus food marketplace',
+    'Food waste reduction in Tamil Nadu',
+    'Untouched food redistribution',
+    'Hyperlocal neighborhood shopping',
+  ],
+  contactPoint: {
+    '@type': 'ContactPoint',
+    contactType: 'customer support',
+    email: SITE.email,
+    areaServed: 'IN-TN',
+    availableLanguage: ['English', 'Tamil'],
+  },
   sameAs: [
     'https://twitter.com/bylot_in',
     'https://github.com/nagarjunavenkatesan/Bylot'

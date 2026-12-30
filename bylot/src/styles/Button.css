@@ -1,46 +1,38 @@
 /* Advanced Button Variants extending index.css .btn */
 
 .btn-lg {
-    padding: 1rem 2.5rem;
-    font-size: 1.125rem;
-    border-radius: var(--radius-full);
+    padding: 0.85rem 2rem;
+    font-size: 1rem;
+    border-radius: 10px;
 }
 
 .btn-outline {
-    background: transparent;
-    border: 2px solid var(--primary);
-    color: var(--primary);
+    background: var(--bg-solid);
+    border: 1.5px solid var(--border);
+    color: var(--text-main);
     position: relative;
     overflow: hidden;
     z-index: 1;
 }
 
 .btn-outline::before {
-    content: '';
-    position: absolute;
-    top: 0; left: 0; width: 0; height: 100%;
-    background: var(--primary);
-    z-index: -1;
-    transition: width var(--transition-normal);
+    display: none;
 }
 
 .btn-outline:hover {
-    color: white;
+    color: var(--primary);
     border-color: var(--primary);
-}
-
-.btn-outline:hover::before {
-    width: 100%;
+    background: var(--primary-soft);
 }
 
 .btn-danger {
-    background: var(--secondary);
+    background: #DC2626;
     color: white;
-    box-shadow: 0 4px 12px rgba(236, 72, 153, 0.3);
+    box-shadow: 0 4px 12px rgba(220, 38, 38, 0.28);
 }
 
 .btn-danger:hover {
     transform: translateY(-2px);
-    box-shadow: 0 6px 16px rgba(236, 72, 153, 0.5);
-    background: var(--secondary-light);
+    box-shadow: 0 6px 16px rgba(220, 38, 38, 0.42);
+    background: #B91C1C;
 }

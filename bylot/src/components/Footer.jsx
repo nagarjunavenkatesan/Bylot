@@ -31,11 +31,15 @@ const Footer = () => {
 
                 <div className="footer-section">
                     <h4>Tamil Nadu Locations</h4>
-                    <ul style={{ listStyle: 'none', padding: 0, margin: 0, display: 'grid', gap: '0.4rem' }}>
-                        <li><Link to="/location/chennai" style={{ color: 'inherit', textDecoration: 'none' }}>Chennai Stores</Link></li>
-                        <li><Link to="/location/coimbatore" style={{ color: 'inherit', textDecoration: 'none' }}>Coimbatore Stores</Link></li>
-                        <li><Link to="/location/madurai" style={{ color: 'inherit', textDecoration: 'none' }}>Madurai Stores</Link></li>
-                        <li><Link to="/location/trichy" style={{ color: 'inherit', textDecoration: 'none' }}>Trichy Stores</Link></li>
+                    <ul style={{ listStyle: 'none', padding: 0, margin: 0, display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '0.35rem 0.75rem' }}>
+                        <li><Link to="/location/chennai" style={{ color: 'inherit', textDecoration: 'none' }}>Chennai</Link></li>
+                        <li><Link to="/location/coimbatore" style={{ color: 'inherit', textDecoration: 'none' }}>Coimbatore</Link></li>
+                        <li><Link to="/location/madurai" style={{ color: 'inherit', textDecoration: 'none' }}>Madurai</Link></li>
+                        <li><Link to="/location/trichy" style={{ color: 'inherit', textDecoration: 'none' }}>Trichy</Link></li>
+                        <li><Link to="/location/salem" style={{ color: 'inherit', textDecoration: 'none' }}>Salem</Link></li>
+                        <li><Link to="/location/erode" style={{ color: 'inherit', textDecoration: 'none' }}>Erode</Link></li>
+                        <li><Link to="/location/tirunelveli" style={{ color: 'inherit', textDecoration: 'none' }}>Tirunelveli</Link></li>
+                        <li><Link to="/location/vellore" style={{ color: 'inherit', textDecoration: 'none' }}>Vellore</Link></li>
                     </ul>
                 </div>
 

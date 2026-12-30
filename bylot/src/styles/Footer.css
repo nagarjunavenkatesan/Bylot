@@ -1,24 +1,13 @@
 .footer {
-    background: var(--bg-surface);
-    border-top: 1px solid rgba(255, 255, 255, 0.1);
-    padding: var(--spacing-xl) 0 var(--spacing-md);
+    background: var(--bg-solid);
+    border-top: 1px solid var(--border);
+    padding: 2rem 0 1rem;
     margin-top: auto;
     position: relative;
-    overflow: hidden;
 }
 
 .footer::before {
-    content: '';
-    position: absolute;
-    top: -50px;
-    left: 50%;
-    transform: translateX(-50%);
-    width: 60%;
-    height: 100px;
-    background: var(--gradient-primary);
-    filter: blur(100px);
-    opacity: 0.2;
-    z-index: 0;
+    display: none;
 }
 
 .footer-content {
@@ -43,11 +32,8 @@
 }
 
 .footer-section h3 {
-    font-size: 1.8rem;
-    background: var(--gradient-primary);
-    -webkit-background-clip: text;
-    background-clip: text;
-    -webkit-text-fill-color: transparent;
+    font-size: 1.45rem;
+    color: var(--text-main);
 }
 
 .footer-section p {
@@ -65,10 +51,16 @@
 
 .footer-section ul a {
     color: var(--text-muted);
-    transition: color var(--transition-fast);
+    display: inline-block;
+    transition: color var(--transition-fast), transform var(--transition-fast);
 }
 
 .footer-section ul a:hover {
+    color: var(--primary);
+    transform: translateX(2px);
+}
+
+body.dark-mode .footer-section ul a:hover {
     color: var(--primary);
 }
 

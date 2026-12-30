@@ -111,7 +111,7 @@ body.dark-mode .sell-alert--success { color: #6ee7b7; }
     font-family: inherit;
     font-weight: 500;
     color: var(--text-main);
-    background: var(--bg-solid);
+    background-color: var(--bg-solid);
     border: 2px solid var(--border);
     border-radius: 12px;
     outline: none;
@@ -128,38 +128,42 @@ body.dark-mode .sell-alert--success { color: #6ee7b7; }
 
 .sell-input:focus {
     border-color: var(--primary);
-    box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.18);
-    background: var(--bg-surface-hover);
+    box-shadow: 0 0 0 3px var(--primary-soft);
+    background-color: var(--bg-surface-hover);
 }
 
 /* Dark mode — solid readable background */
 body.dark-mode .sell-input {
-    background: rgba(30, 41, 64, 0.95);
-    color: #f1f5f9;
-    border-color: rgba(255, 255, 255, 0.15);
+    background-color: #15171c;
+    color: #f5f3ee;
+    border-color: rgba(255, 255, 255, 0.14);
 }
 
 body.dark-mode .sell-input::placeholder {
-    color: #94a3b8;
+    color: #8e8a82;
 }
 
 body.dark-mode .sell-input:focus {
     border-color: var(--primary);
-    background: rgba(43, 58, 88, 0.98);
-    box-shadow: 0 0 0 3px rgba(129, 140, 248, 0.22);
+    background-color: #1d2027;
+    box-shadow: 0 0 0 3px var(--primary-soft);
 }
 
 /* Select arrow */
 .sell-select {
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%236366f1' stroke-width='2' fill='none' stroke-linecap='round'/%3E%3C/svg%3E");
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%230F766E' stroke-width='2' fill='none' stroke-linecap='round'/%3E%3C/svg%3E");
     background-repeat: no-repeat;
     background-position: right 1rem center;
+    background-size: 12px 8px;
     padding-right: 2.5rem;
     cursor: pointer;
 }
 
 body.dark-mode .sell-select {
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%23818cf8' stroke-width='2' fill='none' stroke-linecap='round'/%3E%3C/svg%3E");
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%232DD4BF' stroke-width='2' fill='none' stroke-linecap='round'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 1rem center;
+    background-size: 12px 8px;
 }
 
 /* Date input calendar icon theming */
@@ -248,18 +252,18 @@ body.dark-mode .sell-input--date::-webkit-calendar-picker-indicator {
 .sell-upload-zone:hover,
 .sell-upload-zone:focus-visible {
     border-color: var(--primary);
-    background: rgba(99, 102, 241, 0.07);
+    background: var(--primary-soft);
     outline: none;
 }
 
 body.dark-mode .sell-upload-zone {
-    background: rgba(30, 41, 64, 0.6);
-    border-color: rgba(255, 255, 255, 0.15);
+    background: rgba(21, 23, 28, 0.88);
+    border-color: rgba(255, 255, 255, 0.14);
 }
 
 body.dark-mode .sell-upload-zone:hover {
     border-color: var(--primary);
-    background: rgba(99, 102, 241, 0.12);
+    background: var(--primary-soft);
 }
 
 .sell-upload-icon {
@@ -308,19 +312,19 @@ body.dark-mode .sell-upload-zone:hover {
 
 .sell-img-option:hover {
     border-color: var(--primary);
-    background: rgba(99, 102, 241, 0.08);
+    background: var(--primary-soft);
     transform: translateY(-2px);
 }
 
 body.dark-mode .sell-img-option {
-    background: rgba(30, 41, 64, 0.8);
-    border-color: rgba(255, 255, 255, 0.15);
-    color: #f1f5f9;
+    background: rgba(21, 23, 28, 0.92);
+    border-color: rgba(255, 255, 255, 0.14);
+    color: #f5f3ee;
 }
 
 body.dark-mode .sell-img-option:hover {
     border-color: var(--primary);
-    background: rgba(99, 102, 241, 0.18);
+    background: var(--primary-soft);
 }
 
 .sell-img-option-icon {

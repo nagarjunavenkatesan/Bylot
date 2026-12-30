@@ -165,7 +165,7 @@ const ProductDetails = () => {
                     <div className="product-info-section">
                         <div className="product-header">
                             <div>
-                                <span style={{ fontSize: '0.85rem', fontWeight: '800', color: 'var(--primary)', background: 'rgba(99, 102, 241, 0.14)', padding: '3px 10px', borderRadius: '8px', display: 'inline-block', marginBottom: '0.5rem' }}>
+                                <span style={{ fontSize: '0.85rem', fontWeight: '800', color: 'var(--primary)', background: 'var(--primary-soft)', padding: '3px 10px', borderRadius: '8px', display: 'inline-block', marginBottom: '0.5rem' }}>
                                     Item ID: {product.product_item_id || `#${product.id}`}
                                 </span>
                                 <h1>{product.name}</h1>

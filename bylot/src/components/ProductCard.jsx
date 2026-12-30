@@ -73,8 +73,7 @@ const ProductCard = ({ product, isOwner, onDelete, isAdmin, onAdminDelete, topHe
     const isNearExpiry = !isExpired && (product.expiryStatus === 'Near Expiry' || product.expiryStatus === 'Expiring Soon');
 
     return (
-        <Card className={`listing-card google-skill-card ${isSelected ? 'is-selected' : ''} ${className}`.trim()}>
-            <div className="google-card-accent-bar" />
+        <Card className={`listing-card ${isSelected ? 'is-selected' : ''} ${className}`.trim()}>
 
             {/* Integrated Top Header (e.g. Admin selection checkbox & Product ID) */}
             {topHeader && (
@@ -87,7 +86,7 @@ const ProductCard = ({ product, isOwner, onDelete, isAdmin, onAdminDelete, topHe
             <Link to={`/product/${product.id}`} style={{ display: 'block', color: 'inherit' }}>
                 <div className="listing-image-container">
                     <img
-                        src={(product.image || '').includes('.webp') && !(product.image || '').includes('_thumb.webp') ? product.image.replace('.webp', '_thumb.webp') : (product.image || 'https://images.unsplash.com/photo-1542838132-92c53300491e?auto=format&fit=crop&w=600&q=80')}
+                        src={(product.image || '').includes('.webp') && !(product.image || '').includes('_thumb.webp') ? product.image.replace('.webp', '_thumb.webp') : (product.image || '/hero-market.jpg')}
                         alt={product.name ? `Buy ${product.name} near-expiry deal` : 'Product image'}
                         className="card-image"
                         width="300"
@@ -102,10 +101,10 @@ const ProductCard = ({ product, isOwner, onDelete, isAdmin, onAdminDelete, topHe
                                 img.src = product.image;
                             } else if (step !== '2') {
                                 img.dataset.fallbackStep = '2';
-                                img.src = 'https://images.unsplash.com/photo-1542838132-92c53300491e?auto=format&fit=crop&w=600&q=80';
+                                img.src = '/hero-market.jpg';
                             } else {
                                 img.onerror = null;
-                                img.src = 'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" width="300" height="225" viewBox="0 0 300 225"%3E%3Crect width="300" height="225" fill="%23eef2ff"/%3E%3Ctext x="50%25" y="50%25" dominant-baseline="middle" text-anchor="middle" fill="%234f46e5" font-family="sans-serif" font-size="14"%3EBylot Deal%3C/text%3E%3C/svg%3E';
+                                img.src = 'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" width="300" height="225" viewBox="0 0 300 225"%3E%3Crect width="300" height="225" fill="%23f2ece1"/%3E%3Ctext x="50%25" y="50%25" dominant-baseline="middle" text-anchor="middle" fill="%230f766e" font-family="sans-serif" font-size="14" font-weight="bold"%3EBylot Deal%3C/text%3E%3C/svg%3E';
                             }
                         }}
                     />

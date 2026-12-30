@@ -14,6 +14,9 @@ import {
   itemListSEO,
   ORGANISATION_SD,
   WEBSITE_SD,
+  TAMIL_NADU_CITIES,
+  CATEGORY_GUIDES,
+  CORE_FAQS,
 } from './seo.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -94,4 +97,17 @@ test('index.html and public/robots.txt include aligned SEO tags and sitemap dire
   const robotsTxt = fs.readFileSync(path.join(rootDir, 'public', 'robots.txt'), 'utf8');
   assert.match(robotsTxt, /Sitemap:\s*https:\/\/bylot\.in\/sitemap\.xml/);
   assert.match(robotsTxt, /Disallow:\s*\/admin/);
+  assert.match(robotsTxt, /Allow:\s*\/llms\.txt/);
+
+  const llmsTxt = fs.readFileSync(path.join(rootDir, 'public', 'llms.txt'), 'utf8');
+  assert.match(llmsTxt, /https:\/\/bylot\.in/);
+  assert.match(llmsTxt, /Tamil Nadu/);
+});
+
+test('AEO and GEO shared content lists Tamil Nadu cities, category guides, and FAQs', () => {
+  assert.equal(TAMIL_NADU_CITIES.length, 10);
+  assert.ok(CATEGORY_GUIDES['untouched-food']);
+  assert.ok(CORE_FAQS.length >= 10);
+  assert.ok(Array.isArray(ORGANISATION_SD.areaServed.containsPlace));
+  assert.equal(ORGANISATION_SD.areaServed.containsPlace.length, 10);
 });

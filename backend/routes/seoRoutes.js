@@ -190,6 +190,7 @@ Allow: /feedback
 Allow: /faq
 Allow: /terms
 Allow: /privacy
+Allow: /llms.txt
 
 Disallow: /login
 Disallow: /register

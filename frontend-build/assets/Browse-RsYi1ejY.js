@@ -1,1 +1,0 @@
-import{R as o}from"./vendor-react-X4_WhXPS.js";import{H as r}from"./index-CdHohKCu.js";import"./vendor-libs-CXrXPsqZ.js";import"./vendor-tilt-Dl6fcIOk.js";import"./vendor-icons-Ca080Ddw.js";import"./vendor-framer-0YEyUFo8.js";import"./vendor-auth-ClvPKpWS.js";const c=()=>o.createElement(r,{isBrowse:!0});export{c as default};
