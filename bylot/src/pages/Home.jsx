@@ -398,7 +398,7 @@ const Home = ({ isBrowse = false }) => {
                                 <motion.div className="commerce-trust-strip" variants={heroItemVariants}>
                                     <span className="commerce-trust-item">
                                         <span className="commerce-trust-check" aria-hidden="true">✓</span>
-                                        Clear Expiry Dates &amp; Item ID
+                                        Fresh Within Date &amp; Item ID
                                     </span>
                                     <span className="commerce-trust-item">
                                         <span className="commerce-trust-check" aria-hidden="true">✓</span>
@@ -433,7 +433,7 @@ const Home = ({ isBrowse = false }) => {
                                 <div className="commerce-visual-caption">
                                     <span className="commerce-live-label">
                                         <span className="commerce-live-dot" aria-hidden="true" />
-                                        Live Store Markdowns · Clear Expiry Dates
+                                        Live Deals · Fresh Within Best-Before Date
                                     </span>
                                     <span className="commerce-visual-tag">Up to 70% Off</span>
                                 </div>
@@ -784,7 +784,7 @@ const Home = ({ isBrowse = false }) => {
                                     <strong>Bylot</strong> is Tamil Nadu&apos;s hyperlocal surplus and near-expiry marketplace founded by <strong>Nagarjuna B V</strong>. Every day, trusted neighborhood supermarkets, dairies, bakeries, and caterers mark down safe, consumable stock before its best-before date.
                                 </p>
                                 <p>
-                                    Instead of adding delivery commissions or middleman markups, Bylot shows each product&apos;s unique <strong>Item ID</strong>, original MRP, clear expiry date, and store distance (1–35 km) so buyers save up to 70% directly with nearby merchants.
+                                    Instead of adding delivery commissions or middleman markups, Bylot highlights active, time-valid products still within their best-before date alongside each item&apos;s unique <strong>Item ID</strong>, original MRP, and store distance (1–35 km) so buyers save up to 70% directly with nearby merchants.
                                 </p>
                                 <div className="seo-inline-links">
                                     <Link to="/about" className="seo-pill-link">About Bylot</Link>
