@@ -4,6 +4,20 @@
 
 activate_cpanel_node() {
   local app_path activate=""
+  # Keep Node.js, libuv, glibc, and sharp within cPanel/CloudLinux LVE thread and memory limits
+  export UV_THREADPOOL_SIZE="${UV_THREADPOOL_SIZE:-1}"
+  export MALLOC_ARENA_MAX="${MALLOC_ARENA_MAX:-2}"
+  export OMP_NUM_THREADS="${OMP_NUM_THREADS:-1}"
+  export VIPS_CONCURRENCY="${VIPS_CONCURRENCY:-1}"
+  case " ${NODE_OPTIONS:-} " in
+    *"--v8-pool-size"*) ;;
+    *) export NODE_OPTIONS="${NODE_OPTIONS:+${NODE_OPTIONS} }--v8-pool-size=1" ;;
+  esac
+  case " ${NODE_OPTIONS:-} " in
+    *"--max-old-space-size"*) ;;
+    *) export NODE_OPTIONS="${NODE_OPTIONS:+${NODE_OPTIONS} }--max-old-space-size=384" ;;
+  esac
+
   app_path="${REPO_ROOT#"${HOME}"/}"
   if [ -z "${VIRTUAL_ENV:-}" ]; then
     # Application root can be the repo folder or its backend/ folder. Use the highest installed version.

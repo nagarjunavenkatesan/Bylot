@@ -6,6 +6,10 @@ const { v4: uuid } = require("uuid");
 const env = require("../config/env");
 const AppError = require("../utils/AppError");
 
+// Bound libvips worker threads & cache so shared cPanel/CloudLinux hosting never hits NPROC/memory caps
+sharp.concurrency(Math.min(Math.max(1, Number(process.env.SHARP_CONCURRENCY || 1)), 4));
+sharp.cache({ memory: 32, files: 0, items: 20 });
+
 const uploadRoot = path.resolve(process.cwd(), env.uploadDir);
 if (!fs.existsSync(uploadRoot)) fs.mkdirSync(uploadRoot, { recursive: true });
 
