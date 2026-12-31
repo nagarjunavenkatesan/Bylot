@@ -4,13 +4,14 @@ import PageTransition from '../components/PageTransition';
 import SEOHead from '../components/SEOHead';
 import { pageSEO } from '../utils/seo';
 import Loader from '../components/Loader';
-import { apiRequest } from '../api/backendApi';
+import { apiRequest, clearApiCache, fetchCategories } from '../api/backendApi';
 
 
 const EditItem = () => {
     const { id } = useParams();
     const navigate = useNavigate();
     const [loading, setLoading] = useState(true);
+    const [saving, setSaving] = useState(false);
     const [formData, setFormData] = useState({
         name: '', description: '', price: '', originalPrice: '', stockQuantity: '1',
         category: 'Vegetables', expiryDate: '', location: ''
@@ -21,10 +22,9 @@ const EditItem = () => {
     );
 
     useEffect(() => {
-        apiRequest('/api/categories')
-            .then(res => {
-                const rows = Array.isArray(res?.data) ? res.data : [];
-                if (rows.length > 0) {
+        fetchCategories()
+            .then(rows => {
+                if (Array.isArray(rows) && rows.length > 0) {
                     setCategoriesList(rows);
                 }
             })
@@ -69,12 +69,15 @@ const EditItem = () => {
 
     const handleSubmit = async e => {
         e.preventDefault();
+        if (saving) return;
+        setSaving(true);
         try {
             const matchedCategory = categoriesList.find(
                 c => c.name && c.name.toLowerCase() === String(formData.category).toLowerCase()
             );
             await apiRequest(`/api/sellers/products/${id}`, {
                 method: 'PUT',
+                timeoutMs: 30000,
                 body: JSON.stringify({
                     name: formData.name,
                     description: formData.description,
@@ -87,10 +90,13 @@ const EditItem = () => {
                     location: formData.location,
                 }),
             });
+            clearApiCache();
             alert('Item updated successfully!');
             navigate('/profile');
         } catch (err) {
             alert(err.message || 'Failed to update item');
+        } finally {
+            setSaving(false);
         }
     };
 
@@ -148,7 +154,7 @@ const EditItem = () => {
                         <label className="form-label">Shop/Stall Address</label>
                         <input type="text" name="location" className="form-input" value={formData.location} onChange={handleChange} />
                     </div>
-                    <button type="submit" className="btn btn-primary w-full" style={{ marginTop: '1rem' }}>Update Listing</button>
+                    <button type="submit" className="btn btn-primary w-full" style={{ marginTop: '1rem' }} disabled={saving}>{saving ? 'Updating…' : 'Update Listing'}</button>
                     <button type="button" className="btn btn-secondary w-full" style={{ marginTop: '0.5rem' }} onClick={() => navigate('/profile')}>Cancel</button>
                 </form>
             </div>

@@ -181,6 +181,7 @@ export function getAccessToken() {
 }
 
 const DEFAULT_REQUEST_TIMEOUT_MS = Number(import.meta.env?.VITE_API_TIMEOUT_MS || 8000);
+const DEFAULT_UPLOAD_TIMEOUT_MS = Number(import.meta.env?.VITE_UPLOAD_TIMEOUT_MS || 45000);
 
 async function fetchWithTimeout(url, options = {}, timeoutMs = DEFAULT_REQUEST_TIMEOUT_MS) {
     const controller = new AbortController();
@@ -297,10 +298,13 @@ async function rawApiFetch(path, options = {}, isRetry = false) {
     const requestUrl = `${API_BASE_URL}${normalizedPath}`;
     const { timeoutMs, ...fetchOptions } = options;
 
+    const isFormData = typeof FormData !== 'undefined' && fetchOptions.body instanceof FormData;
+    const effectiveTimeoutMs = timeoutMs ?? (isFormData ? DEFAULT_UPLOAD_TIMEOUT_MS : DEFAULT_REQUEST_TIMEOUT_MS);
+
     const headers = {
         Accept: 'application/json',
         'X-Requested-With': 'bylot',
-        ...(fetchOptions.body instanceof FormData ? {} : { 'Content-Type': 'application/json' }),
+        ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
         ...fetchOptions.headers,
     };
 
@@ -312,7 +316,7 @@ async function rawApiFetch(path, options = {}, isRetry = false) {
         ...fetchOptions,
         credentials: 'include',
         headers,
-    }, timeoutMs || DEFAULT_REQUEST_TIMEOUT_MS);
+    }, effectiveTimeoutMs);
 
     // Handle 401 session expiry with single-flight automatic refresh token rotation & retry
     const isAuthEndpoint =
@@ -520,6 +524,7 @@ export function normalizeProduct(product) {
 const apiCache = new Map();
 const inFlightRequests = new Map();
 const CACHE_TTL_MS = 45 * 1000; // 45s TTL for snappy navigation
+const REFERENCE_CACHE_TTL_MS = 5 * 60 * 1000; // 5m TTL for static reference lists
 
 export function clearApiCache() {
     apiCache.clear();
@@ -538,10 +543,10 @@ function coalesceRequest(key, asyncFn) {
     return promise;
 }
 
-function getCached(key) {
+function getCached(key, ttlMs = CACHE_TTL_MS) {
     const entry = apiCache.get(key);
     if (!entry) return null;
-    if (Date.now() - entry.time > CACHE_TTL_MS) {
+    if (Date.now() - entry.time > ttlMs) {
         apiCache.delete(key);
         return null;
     }
@@ -687,6 +692,47 @@ export async function fetchProductById(id) {
     });
 }
 
+// ---------- reference metadata (cached 5m + coalesced) ----------
+export async function fetchCategories() {
+    const cacheKey = 'ref_categories';
+    const cached = getCached(cacheKey, REFERENCE_CACHE_TTL_MS);
+    if (cached) return cached;
+
+    return coalesceRequest(cacheKey, async () => {
+        const res = await apiRequest('/api/categories');
+        const rows = Array.isArray(res?.data) ? res.data : [];
+        if (rows.length > 0) setCached(cacheKey, rows);
+        return rows;
+    });
+}
+
+export async function fetchServiceStates() {
+    const cacheKey = 'ref_service_states';
+    const cached = getCached(cacheKey, REFERENCE_CACHE_TTL_MS);
+    if (cached) return cached;
+
+    return coalesceRequest(cacheKey, async () => {
+        const res = await apiRequest('/api/locations/states');
+        const regions = Array.isArray(res?.data?.regions) ? res.data.regions : [];
+        if (regions.length > 0) setCached(cacheKey, regions);
+        return regions;
+    });
+}
+
+export async function fetchDistricts(stateCode = 'TN') {
+    const key = String(stateCode || 'TN').trim();
+    const cacheKey = `ref_districts_${key}`;
+    const cached = getCached(cacheKey, REFERENCE_CACHE_TTL_MS);
+    if (cached) return cached;
+
+    return coalesceRequest(cacheKey, async () => {
+        const res = await apiRequest(`/api/locations/states/${encodeURIComponent(key)}/districts`);
+        const districts = Array.isArray(res?.data?.districts) ? res.data.districts : [];
+        if (districts.length > 0) setCached(cacheKey, districts);
+        return districts;
+    });
+}
+
 // ---------- admin ----------
 export async function adminDeleteProduct(id) {
     clearApiCache();
@@ -704,5 +750,6 @@ export async function uploadProduct(formData) {
     return apiRequest('/api/sellers/products', {
         method: 'POST',
         body: formData,
+        timeoutMs: DEFAULT_UPLOAD_TIMEOUT_MS,
     });
 }

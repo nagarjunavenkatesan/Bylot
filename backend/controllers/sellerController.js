@@ -134,9 +134,12 @@ async function generateProductItemId() {
 
 const addProduct = asyncHandler(async (req, res) => {
   try {
-    const seller = req.user.role === "admin"
-      ? await ensureAdminSellerProfile(req.user)
-      : await requireApprovedSeller(req.user);
+    const [seller, productItemId] = await Promise.all([
+      req.user.role === "admin"
+        ? ensureAdminSellerProfile(req.user)
+        : requireApprovedSeller(req.user),
+      generateProductItemId()
+    ]);
 
   const body = req.body;
   const name = body.name ? String(body.name).trim() : '';
@@ -154,7 +157,6 @@ const addProduct = asyncHandler(async (req, res) => {
     submittedPhone = cleanPhone;
   }
 
-  const categoryId = await resolveCategoryId(body.categoryId, body.category);
   const sellingPrice = Number(body.sellingPrice ?? body.price ?? 0);
   const mrp = Number(body.mrp ?? body.originalPrice ?? sellingPrice);
 
@@ -177,11 +179,20 @@ const addProduct = asyncHandler(async (req, res) => {
     throw new AppError("Stock quantity must be a non-negative integer", 400);
   }
 
+  let canonicalState = "Tamil Nadu";
+  if (body.state !== undefined && body.state !== null && String(body.state).trim() !== "") {
+    if (!isServiceAvailableState(body.state)) {
+      throw new AppError("Bylot service is currently available only in Tamil Nadu.", 400);
+    }
+    canonicalState = resolveServiceState(body.state);
+  }
+
+  const categoryId = await resolveCategoryId(body.categoryId, body.category);
+
   // Sellers may set only 'active' or 'inactive' on their own products
   const productStatus = body.status === "inactive" ? "inactive" : (stockQuantity === 0 ? "out_of_stock" : "active");
   const slug = `${slugify(name)}-${Date.now()}`;
   const discount = discountPercent(mrp, sellingPrice);
-  const productItemId = await generateProductItemId();
 
   let imageUrl = body.imageUrl || null;
   if (req.file) {
@@ -190,13 +201,6 @@ const addProduct = asyncHandler(async (req, res) => {
     imageUrl = body.image;
   }
 
-  let canonicalState = "Tamil Nadu";
-  if (body.state !== undefined && body.state !== null && String(body.state).trim() !== "") {
-    if (!isServiceAvailableState(body.state)) {
-      throw new AppError("Bylot service is currently available only in Tamil Nadu.", 400);
-    }
-    canonicalState = resolveServiceState(body.state);
-  }
   const country = body.country ? String(body.country).trim() : "India";
   const district = body.district ? String(body.district).trim().slice(0, 100) : null;
   const city = body.city ? String(body.city).trim().slice(0, 100) : null;
@@ -236,13 +240,19 @@ const addProduct = asyncHandler(async (req, res) => {
     ]
   );
 
+  clearHotCache();
+
+  const postInsertTasks = [findProductById(result.insertId, true)];
   if (submittedPhone) {
-    await pool.execute("UPDATE users SET phone = ? WHERE id = ?", [submittedPhone, req.user.id]);
-    await pool.execute("UPDATE sellers SET contact_phone = ? WHERE id = ?", [submittedPhone, seller.id]);
+    if (submittedPhone !== req.user.phone) {
+      postInsertTasks.push(pool.execute("UPDATE users SET phone = ? WHERE id = ?", [submittedPhone, req.user.id]));
+    }
+    if (submittedPhone !== seller.contact_phone) {
+      postInsertTasks.push(pool.execute("UPDATE sellers SET contact_phone = ? WHERE id = ?", [submittedPhone, seller.id]));
+    }
   }
 
-  clearHotCache();
-  const product = await findProductById(result.insertId, true);
+  const [product] = await Promise.all(postInsertTasks);
   return success(res, "Product added successfully", product, 201);
   } catch (err) {
     if (req.file) {
