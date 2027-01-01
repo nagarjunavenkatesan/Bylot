@@ -211,7 +211,7 @@ const ProductDetails = () => {
                             {(isOwner || isAdmin) ? (
                                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem', width: '100%' }}>
                                     <Button variant="outline" onClick={() => navigate(`/edit-item/${id}`)}>Edit Item</Button>
-                                    <Button variant="primary" style={{ backgroundColor: 'var(--error)', borderColor: 'var(--error)' }} onClick={handleDelete}>Delete Item</Button>
+                                    <Button variant="danger" onClick={handleDelete}>Delete Item</Button>
                                 </div>
                             ) : (
                                 <Button variant="primary" size="lg" className="w-full" onClick={() => product.seller_id && navigate(`/seller/${product.seller_id}`)}>Contact Seller</Button>

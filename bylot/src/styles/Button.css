@@ -27,12 +27,20 @@
 
 .btn-danger {
     background: #DC2626;
-    color: white;
+    border: 1px solid #DC2626;
+    color: #ffffff;
     box-shadow: 0 4px 12px rgba(220, 38, 38, 0.28);
+}
+
+body.dark-mode .btn-danger {
+    background: #DC2626;
+    border-color: #EF4444;
+    color: #ffffff;
 }
 
 .btn-danger:hover {
     transform: translateY(-2px);
     box-shadow: 0 6px 16px rgba(220, 38, 38, 0.42);
     background: #B91C1C;
+    color: #ffffff;
 }
