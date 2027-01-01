@@ -168,14 +168,24 @@ export default function Sell() {
         const original = Number(form.originalPrice || form.price);
         const cleanPhone = form.phone.trim();
         const phoneDigits = cleanPhone.replace(/\D/g, '');
-        if (!form.name.trim()) return setError('Product name is required.');
-        if (!cleanPhone || phoneDigits.length < 7 || cleanPhone.length > 30) {
-            return setError('Please enter a valid phone number.');
+        const normalizedPhoneDigits = (phoneDigits.length === 12 && phoneDigits.startsWith('91'))
+            ? phoneDigits.slice(2)
+            : phoneDigits;
+        const failValidation = (msg) => {
+            setError(msg);
+            if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+            }
+        };
+        if (!form.name.trim()) return failValidation('Product name is required.');
+        if (!cleanPhone || cleanPhone.length > 30 || normalizedPhoneDigits.length !== 10) {
+            return failValidation('Phone number must be 10 digits (e.g., 9876543210 or +91 98765 43210).');
         }
-        if (!price || price <= 0) return setError('Sale price must be greater than 0.');
-        if (original < price) return setError('Original price must be ≥ sale price.');
-        if (!form.expiryDate) return setError('Expiry date is required.');
-        if (!form.location.trim()) return setError('Location is required.');
+        if (!price || price <= 0) return failValidation('Sale price must be greater than 0.');
+        if (original < price) return failValidation('Original price must be ≥ sale price.');
+        if (!form.expiryDate) return failValidation('Expiry date is required.');
+        if (!form.location.trim()) return failValidation('Location is required.');
+        if (!form.image) return failValidation('Product image is required.');
 
         setSubmitting(true);
         try {
@@ -208,11 +218,7 @@ export default function Sell() {
             data.append('location', form.location.trim());
             if (form.latitude) data.append('latitude', form.latitude);
             if (form.longitude) data.append('longitude', form.longitude);
-            if (uploadFile) {
-                data.append('image', uploadFile);
-            } else {
-                data.append('imageUrl', 'https://images.unsplash.com/photo-1563636619-e9143da7973b?auto=format&fit=crop&w=800&q=80');
-            }
+            data.append('image', uploadFile);
 
             const response = await apiRequest('/api/sellers/products', {
                 method: 'POST',
@@ -463,7 +469,7 @@ export default function Sell() {
 
                         {/* ── Image upload ── */}
                         <div className="sell-field">
-                            <label className="sell-label">Product Image</label>
+                            <label className="sell-label">Product Image <span className="sell-required">*</span></label>
 
                             {form.imagePreview ? (
                                 <div className="sell-image-preview">
@@ -521,7 +527,7 @@ export default function Sell() {
                                 </>
                             )}
                             <p className="sell-upload-footnote">
-                                Optional — a default image will be used if none is uploaded.
+                                Required — upload a clear product photo from camera or gallery.
                             </p>
                         </div>
 

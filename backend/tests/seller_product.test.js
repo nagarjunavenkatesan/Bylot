@@ -303,6 +303,19 @@ describe("Seller and Product Rule Tests", () => {
       });
     expect(badRes.status).toBe(400);
 
+    const elevenDigitRes = await request(app)
+      .post("/api/sellers/products")
+      .set("Authorization", `Bearer ${token}`)
+      .send({
+        name: "Invalid 11-Digit Phone Milk",
+        categoryId: 1,
+        sellingPrice: 30,
+        mrp: 50,
+        stockQuantity: 2,
+        phone: "87964112688"
+      });
+    expect(elevenDigitRes.status).toBe(400);
+
     const okRes = await request(app)
       .post("/api/sellers/products")
       .set("Authorization", `Bearer ${token}`)

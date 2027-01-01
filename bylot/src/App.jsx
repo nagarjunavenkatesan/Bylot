@@ -4,6 +4,7 @@ import Layout from './components/Layout';
 import Home from './pages/Home';
 import Loader from './components/Loader';
 import { LocationProvider } from './context/LocationContext';
+import { DialogProvider } from './context/DialogContext';
 import { useAuth } from './context/AuthContext';
 
 const AIAssistant = lazy(() => import('./components/AIAssistant'));
@@ -62,45 +63,47 @@ function App() {
 
   return (
     <Router basename={import.meta.env.BASE_URL}>
-      <LocationProvider>
-        <Layout theme={theme} toggleTheme={toggleTheme}>
-          <Suspense fallback={<Loader />}>
-            <Routes>
-              {/* Core Indexable Public Routes */}
-              <Route path="/" element={<Home />} />
-              <Route path="/browse" element={<Browse />} />
-              <Route path="/category/:slug" element={<Category />} />
-              <Route path="/location/:city" element={<Location />} />
-              <Route path="/location/:city/:category" element={<Location />} />
-              <Route path="/product/:id" element={<ProductDetails />} />
-              <Route path="/seller/:id" element={<SellerDetails />} />
-              <Route path="/about" element={<About />} />
-              <Route path="/contact" element={<Contact />} />
-              <Route path="/feedback" element={<Feedback />} />
-              <Route path="/terms" element={<Terms />} />
-              <Route path="/privacy" element={<Privacy />} />
-              <Route path="/faq" element={<FAQ />} />
+      <DialogProvider>
+        <LocationProvider>
+          <Layout theme={theme} toggleTheme={toggleTheme}>
+            <Suspense fallback={<Loader />}>
+              <Routes>
+                {/* Core Indexable Public Routes */}
+                <Route path="/" element={<Home />} />
+                <Route path="/browse" element={<Browse />} />
+                <Route path="/category/:slug" element={<Category />} />
+                <Route path="/location/:city" element={<Location />} />
+                <Route path="/location/:city/:category" element={<Location />} />
+                <Route path="/product/:id" element={<ProductDetails />} />
+                <Route path="/seller/:id" element={<SellerDetails />} />
+                <Route path="/about" element={<About />} />
+                <Route path="/contact" element={<Contact />} />
+                <Route path="/feedback" element={<Feedback />} />
+                <Route path="/terms" element={<Terms />} />
+                <Route path="/privacy" element={<Privacy />} />
+                <Route path="/faq" element={<FAQ />} />
 
-              {/* Auth & Member Routes */}
-              <Route path="/login" element={<Login />} />
-              <Route path="/register" element={<Register />} />
-              <Route path="/reset-password" element={<ResetPassword />} />
-              <Route path="/verify-email" element={<VerifyEmail />} />
-              <Route path="/sell" element={<Sell />} />
-              <Route path="/seller/orders" element={<SellerOrders />} />
-              <Route path="/profile" element={<Profile />} />
-              <Route path="/edit-item/:id" element={<EditItem />} />
-              <Route path="/admin" element={<AdminRoute><AdminPanel /></AdminRoute>} />
+                {/* Auth & Member Routes */}
+                <Route path="/login" element={<Login />} />
+                <Route path="/register" element={<Register />} />
+                <Route path="/reset-password" element={<ResetPassword />} />
+                <Route path="/verify-email" element={<VerifyEmail />} />
+                <Route path="/sell" element={<Sell />} />
+                <Route path="/seller/orders" element={<SellerOrders />} />
+                <Route path="/profile" element={<Profile />} />
+                <Route path="/edit-item/:id" element={<EditItem />} />
+                <Route path="/admin" element={<AdminRoute><AdminPanel /></AdminRoute>} />
 
-              {/* 404 Catch-All Route */}
-              <Route path="*" element={<NotFound />} />
-            </Routes>
-          </Suspense>
-          <Suspense fallback={null}>
-            <AIAssistant />
-          </Suspense>
-        </Layout>
-      </LocationProvider>
+                {/* 404 Catch-All Route */}
+                <Route path="*" element={<NotFound />} />
+              </Routes>
+            </Suspense>
+            <Suspense fallback={null}>
+              <AIAssistant />
+            </Suspense>
+          </Layout>
+        </LocationProvider>
+      </DialogProvider>
     </Router>
   );
 }

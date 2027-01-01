@@ -9,6 +9,7 @@ import PageTransition from '../components/PageTransition';
 import Loader from '../components/Loader';
 import { apiRequest, fetchProductsPage, fetchNearbyProductsPage, adminDeleteProduct } from '../api/backendApi';
 import { useAuth } from '../context/AuthContext';
+import { useDialog } from '../context/DialogContext';
 import { useLocation, PRESET_CITIES } from '../context/LocationContext';
 import SEOHead from '../components/SEOHead';
 import { pageSEO, itemListSEO, breadcrumbSEO, faqSEO, CORE_FAQS, TAMIL_NADU_CITIES } from '../utils/seo';
@@ -58,6 +59,7 @@ const SORT_TO_API = {
 
 const Home = ({ isBrowse = false }) => {
     const { user } = useAuth();
+    const { showAlert } = useDialog();
     const isAdmin = user?.role === 'admin';
     const navigate = useNavigate();
     const [searchParams, setSearchParams] = useSearchParams();
@@ -211,12 +213,11 @@ const Home = ({ isBrowse = false }) => {
     }, [fetchError, loadProducts]);
 
     const handleAdminDelete = async (productId) => {
-        if (!window.confirm('Delete this listing permanently?')) return;
         try {
             await adminDeleteProduct(productId);
             setProducts(prev => (Array.isArray(prev) ? prev : []).filter(p => p && p.id !== productId));
         } catch (err) {
-            alert(`Failed to delete: ${err.message}`);
+            await showAlert(`Failed to delete: ${err.message}`, { title: 'Could Not Delete Item', variant: 'danger' });
         }
     };
 

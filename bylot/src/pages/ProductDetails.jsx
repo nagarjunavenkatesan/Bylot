@@ -8,14 +8,17 @@ import { productSEO, pageSEO, breadcrumbSEO } from '../utils/seo';
 import '../styles/ProductDetails.css';
 import { getProductPricing } from '../utils/pricing';
 import { useAuth } from '../context/AuthContext';
+import { useDialog } from '../context/DialogContext';
 import NotFound from './NotFound';
 
 const ProductDetails = () => {
     const { id } = useParams();
     const navigate = useNavigate();
     const { user: currentUser } = useAuth();
+    const { showAlert, showConfirm } = useDialog();
     const [product, setProduct] = React.useState(null);
     const [loading, setLoading] = React.useState(true);
+    const [deleting, setDeleting] = React.useState(false);
     const [errorInfo, setErrorInfo] = React.useState(null);
     const [retryTick, setRetryTick] = React.useState(0);
 
@@ -108,14 +111,24 @@ const ProductDetails = () => {
     );
 
     const handleDelete = async () => {
-        if (!window.confirm('Are you sure you want to delete this item?')) return;
+        if (deleting) return;
+        const confirmed = await showConfirm('Are you sure you want to delete this item?', {
+            title: 'Delete Item',
+            variant: 'danger',
+            confirmText: 'Delete',
+            cancelText: 'Cancel',
+        });
+        if (!confirmed) return;
+        setDeleting(true);
         try {
             if (isAdmin) await adminDeleteProduct(id);
             else await deleteProduct(id);
-            alert('Item deleted successfully.');
+            await showAlert('Item deleted successfully.', { title: 'Item Deleted', variant: 'success' });
             navigate('/');
         } catch (err) {
-            alert(`Error deleting item: ${err.message}`);
+            await showAlert(`Error deleting item: ${err.message}`, { title: 'Could Not Delete Item', variant: 'danger' });
+        } finally {
+            setDeleting(false);
         }
     };
 
@@ -128,7 +141,7 @@ const ProductDetails = () => {
         } else {
             try {
                 await navigator.clipboard.writeText(window.location.href);
-                alert('Link copied to clipboard!');
+                await showAlert('Link copied to clipboard!', { title: 'Link Copied', variant: 'success' });
             } catch (err) {
                 console.error('Clipboard write failed:', err);
             }
@@ -211,7 +224,7 @@ const ProductDetails = () => {
                             {(isOwner || isAdmin) ? (
                                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem', width: '100%' }}>
                                     <Button variant="outline" onClick={() => navigate(`/edit-item/${id}`)}>Edit Item</Button>
-                                    <Button variant="danger" onClick={handleDelete}>Delete Item</Button>
+                                    <Button variant="danger" onClick={handleDelete} disabled={deleting}>{deleting ? 'Deleting...' : 'Delete Item'}</Button>
                                 </div>
                             ) : (
                                 <Button variant="primary" size="lg" className="w-full" onClick={() => product.seller_id && navigate(`/seller/${product.seller_id}`)}>Contact Seller</Button>

@@ -5,6 +5,7 @@ import Card from './Card';
 import { FaTrash, FaEdit, FaFlag } from 'react-icons/fa';
 import { apiRequest, getAccessToken, deleteProduct } from '../api/backendApi';
 import { useAuth } from '../context/AuthContext';
+import { useDialog } from '../context/DialogContext';
 import { getProductPricing } from '../utils/pricing';
 import { formatCardExpiry } from '../utils/expiry';
 
@@ -20,6 +21,7 @@ const REPORT_REASONS = [
 const ProductCard = ({ product, isOwner, onDelete, isAdmin, onAdminDelete, topHeader, isSelected = false, className = '' }) => {
     const auth = useAuth();
     const user = auth?.user || null;
+    const { showAlert } = useDialog();
 
     // Hooks must be called unconditionally on every render
     const [showDeleteModal, setShowDeleteModal] = useState(false);
@@ -41,7 +43,7 @@ const ProductCard = ({ product, isOwner, onDelete, isAdmin, onAdminDelete, topHe
 
         const token = getAccessToken();
         if (!token) {
-            alert('Please log in to report a product.');
+            await showAlert('Please log in to report a product.', { title: 'Sign In Required', variant: 'warning' });
             return;
         }
 
@@ -55,7 +57,7 @@ const ProductCard = ({ product, isOwner, onDelete, isAdmin, onAdminDelete, topHe
             setShowReport(false);
             setDescription('');
         } catch (err) {
-            alert(err.message || 'Failed to submit report. Please try again.');
+            await showAlert(err.message || 'Failed to submit report. Please try again.', { title: 'Report Failed', variant: 'danger' });
         } finally {
             setReporting(false);
         }
@@ -220,11 +222,11 @@ const ProductCard = ({ product, isOwner, onDelete, isAdmin, onAdminDelete, topHe
                                 await onDelete(product.id);
                             } else {
                                 await deleteProduct(product.id);
-                                alert('Item deleted successfully.');
+                                await showAlert('Item deleted successfully.', { title: 'Item Deleted', variant: 'success' });
                             }
                             setShowDeleteModal(false);
                         } catch (err) {
-                            alert(err.message || 'Failed to delete item.');
+                            await showAlert(err.message || 'Failed to delete item.', { title: 'Could Not Delete Item', variant: 'danger' });
                         } finally {
                             setIsDeleting(false);
                         }

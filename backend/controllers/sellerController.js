@@ -189,8 +189,11 @@ const addProduct = asyncHandler(async (req, res) => {
   if (body.phone !== undefined && body.phone !== null && String(body.phone).trim() !== "") {
     const cleanPhone = String(body.phone).trim();
     const phoneDigits = cleanPhone.replace(/\D/g, "");
-    if (cleanPhone.length > 30 || phoneDigits.length < 7) {
-      throw new AppError("Please provide a valid phone number", 400);
+    const localDigits = (phoneDigits.length === 12 && phoneDigits.startsWith("91"))
+      ? phoneDigits.slice(2)
+      : phoneDigits;
+    if (cleanPhone.length > 30 || localDigits.length !== 10) {
+      throw new AppError("Phone number must be 10 digits", 400);
     }
     submittedPhone = cleanPhone;
   }

@@ -5,11 +5,13 @@ import SEOHead from '../components/SEOHead';
 import { pageSEO } from '../utils/seo';
 import Loader from '../components/Loader';
 import { apiRequest, clearApiCache, fetchCategories } from '../api/backendApi';
+import { useDialog } from '../context/DialogContext';
 
 
 const EditItem = () => {
     const { id } = useParams();
     const navigate = useNavigate();
+    const { showAlert } = useDialog();
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
     const [formData, setFormData] = useState({
@@ -57,13 +59,13 @@ const EditItem = () => {
                     location: d.city || d.location || '',
                 });
             })
-            .catch(err => {
+            .catch(async err => {
                 console.error('Error fetching item:', err);
-                alert('Could not load item details');
+                await showAlert('Could not load item details', { title: 'Load Failed', variant: 'danger' });
                 navigate('/profile');
             })
             .finally(() => setLoading(false));
-    }, [id, navigate]);
+    }, [id, navigate, showAlert]);
 
     const handleChange = e => setFormData(prev => ({ ...prev, [e.target.name]: e.target.value }));
 
@@ -91,10 +93,10 @@ const EditItem = () => {
                 }),
             });
             clearApiCache();
-            alert('Item updated successfully!');
+            await showAlert('Item updated successfully!', { title: 'Listing Updated', variant: 'success' });
             navigate('/profile');
         } catch (err) {
-            alert(err.message || 'Failed to update item');
+            await showAlert(err.message || 'Failed to update item', { title: 'Update Failed', variant: 'danger' });
         } finally {
             setSaving(false);
         }
