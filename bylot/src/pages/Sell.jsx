@@ -41,14 +41,6 @@ const initialForm = {
     stockQuantity: '1', image: null, imagePreview: null,
 };
 
-const BUSINESS_TYPES = [
-    { value: 'mixed', label: 'Mixed / Supermarket / General Store' },
-    { value: 'near_expiry', label: 'Near-Expiry Surplus Store' },
-    { value: 'daily_essentials', label: 'Daily Essentials & Groceries' },
-    { value: 'discount', label: 'Discount Outlet / Bakery / Dairy' },
-    { value: 'corporate_clearance', label: 'Corporate / Wholesale Clearance' },
-];
-
 export default function Sell() {
     const navigate = useNavigate();
     const { user, login, loading: authLoading } = useAuth();
@@ -63,20 +55,6 @@ export default function Sell() {
     const [success, setSuccess] = useState('');
     const [createdProductId, setCreatedProductId] = useState(null);
     const [showImagePicker, setShowImagePicker] = useState(false);
-    const [sellerCheckLoading, setSellerCheckLoading] = useState(true);
-    const [sellerProfile, setSellerProfile] = useState(null);
-    const [applySubmitting, setApplySubmitting] = useState(false);
-    const [applyError, setApplyError] = useState('');
-    const [applySuccess, setApplySuccess] = useState('');
-    const [sellerForm, setSellerForm] = useState({
-        businessName: '',
-        businessType: 'mixed',
-        contactPhone: '',
-        contactEmail: '',
-        city: 'Chennai',
-        addressLine1: '',
-        postalCode: '',
-    });
     const [statesList, setStatesList] = useState(SERVICE_STATES_FALLBACK);
     const [districtsList, setDistrictsList] = useState(TAMIL_NADU_DISTRICTS);
     const [categoriesList, setCategoriesList] = useState(
@@ -120,90 +98,13 @@ export default function Sell() {
         }
     };
 
-    const loadSellerStatus = async () => {
-        if (!user) return;
-        if (user.role === 'admin') {
-            setSellerProfile({ approval_status: 'approved', status: 'active' });
-            setSellerCheckLoading(false);
-            return;
-        }
-        setSellerCheckLoading(true);
-        try {
-            const res = await apiRequest('/api/sellers/profile');
-            const profile = res?.data || null;
-            setSellerProfile(profile);
-            if (profile?.contact_phone) {
-                setForm(prev => (prev.phone ? prev : { ...prev, phone: profile.contact_phone }));
-            }
-            if (profile?.city) {
-                setForm(prev => ({ ...prev, district: profile.city }));
-            }
-        } catch {
-            setSellerProfile(null);
-        } finally {
-            setSellerCheckLoading(false);
-        }
-    };
-
     useEffect(() => {
         if (authLoading) return;
         if (!user) { navigate('/login', { state: { from: '/sell' } }); return; }
         if (user.phone) {
             setForm(prev => (prev.phone ? prev : { ...prev, phone: user.phone }));
         }
-        setSellerForm(prev => ({
-            ...prev,
-            businessName: prev.businessName || (user.name ? `${user.name} Store` : ''),
-            contactPhone: prev.contactPhone || user.phone || '',
-            contactEmail: prev.contactEmail || user.email || '',
-        }));
-        loadSellerStatus();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [user?.id, user?.role, authLoading, navigate]);
-
-    const handleSellerSetupSubmit = async (e) => {
-        e.preventDefault();
-        if (applySubmitting) return;
-        setApplyError('');
-        setApplySuccess('');
-
-        const businessName = sellerForm.businessName.trim();
-        const contactPhone = sellerForm.contactPhone.trim();
-        if (businessName.length < 2) {
-            return setApplyError('Shop or business name must be at least 2 characters.');
-        }
-        if (contactPhone && contactPhone.replace(/\D/g, '').length < 7) {
-            return setApplyError('Please enter a valid contact phone number.');
-        }
-
-        setApplySubmitting(true);
-        try {
-            const res = await apiRequest('/api/sellers/profile', {
-                method: 'POST',
-                body: JSON.stringify({
-                    businessName,
-                    businessType: sellerForm.businessType || 'mixed',
-                    contactPhone: contactPhone || undefined,
-                    contactEmail: sellerForm.contactEmail.trim() || undefined,
-                    city: sellerForm.city || 'Chennai',
-                    state: 'Tamil Nadu',
-                    country: 'India',
-                    addressLine1: sellerForm.addressLine1.trim() || undefined,
-                    postalCode: sellerForm.postalCode.trim() || undefined,
-                }),
-            });
-            const profile = res?.data || null;
-            setSellerProfile(profile);
-            if (user && user.role === 'customer') {
-                login({ ...user, role: 'seller', ...(contactPhone ? { phone: contactPhone } : {}) });
-            }
-            setApplySuccess(res?.message || 'Seller application submitted! An admin will review and approve your shop shortly.');
-        } catch (err) {
-            setApplyError(err.message || 'Could not submit seller application. Please try again.');
-        } finally {
-            setApplySubmitting(false);
-        }
-    };
+    }, [user, authLoading, navigate]);
 
     const set = (field, value) => setForm(prev => ({ ...prev, [field]: value }));
 
@@ -320,8 +221,12 @@ export default function Sell() {
             });
             clearApiCache();
 
-            if (user && cleanPhone !== user.phone) {
-                login({ ...user, phone: cleanPhone });
+            if (user && (user.role === 'customer' || cleanPhone !== user.phone)) {
+                login({
+                    ...user,
+                    role: user.role === 'admin' ? 'admin' : 'seller',
+                    phone: cleanPhone,
+                });
             }
 
             imageOptimizeRef.current = null;
@@ -348,201 +253,6 @@ export default function Sell() {
     };
 
     if (!user) return null;
-
-    const isApprovedSeller = user.role === 'admin'
-        || (sellerProfile?.approval_status === 'approved' && sellerProfile?.status === 'active');
-
-    if (sellerCheckLoading) {
-        return (
-            <PageTransition>
-                <SEOHead {...sellSEO} />
-                <div className="sell-page container">
-                    <div className="sell-container">
-                        <div className="sell-form" style={{ textAlign: 'center', padding: '2.5rem 1.5rem' }}>
-                            <p className="sell-subtitle">Checking your seller account status…</p>
-                        </div>
-                    </div>
-                </div>
-            </PageTransition>
-        );
-    }
-
-    if (!isApprovedSeller && sellerProfile?.approval_status === 'pending') {
-        return (
-            <PageTransition>
-                <SEOHead {...sellSEO} />
-                <div className="sell-page container">
-                    <div className="sell-container">
-                        <div className="sell-toolbar">
-                            <div>
-                                <h2 className="sell-title">Seller Approval Pending</h2>
-                                <p className="sell-subtitle">Only approved seller accounts can publish marketplace listings.</p>
-                            </div>
-                        </div>
-
-                        {applySuccess && <div className="sell-alert sell-alert--success" role="status">{applySuccess}</div>}
-
-                        <div className="sell-form">
-                            <p style={{ margin: 0, lineHeight: 1.6 }}>
-                                Your shop <strong>{sellerProfile.business_name}</strong> is currently{' '}
-                                <strong>pending administrator review</strong>. Once an admin approves your seller profile,
-                                you can list discounted items immediately.
-                            </p>
-                            <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap' }}>
-                                <button
-                                    type="button"
-                                    className="sell-btn-primary"
-                                    onClick={loadSellerStatus}
-                                >
-                                    Refresh Approval Status
-                                </button>
-                                <Link to="/profile" className="btn btn-secondary sell-orders-link">
-                                    Go to Profile
-                                </Link>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            </PageTransition>
-        );
-    }
-
-    if (!isApprovedSeller) {
-        const isRejectedOrInactive = Boolean(sellerProfile);
-        return (
-            <PageTransition>
-                <SEOHead {...sellSEO} />
-                <div className="sell-page container">
-                    <div className="sell-container">
-                        <div className="sell-toolbar">
-                            <div>
-                                <h2 className="sell-title">Complete Seller Setup</h2>
-                                <p className="sell-subtitle">
-                                    {isRejectedOrInactive
-                                        ? 'Your seller profile is not currently approved/active for listing products.'
-                                        : 'Your account is currently registered as a buyer. Apply below to start selling on Bylot.'}
-                                </p>
-                            </div>
-                        </div>
-
-                        {applyError && <div className="sell-alert sell-alert--error" role="alert">{applyError}</div>}
-                        {isRejectedOrInactive && (
-                            <div className="sell-alert sell-alert--error" role="status">
-                                Account status: <strong>{sellerProfile.approval_status}</strong> ({sellerProfile.status}).{' '}
-                                Need help? <Link to="/contact" style={{ color: 'inherit', textDecoration: 'underline' }}>Contact Support</Link>
-                            </div>
-                        )}
-
-                        {!isRejectedOrInactive && (
-                            <form onSubmit={handleSellerSetupSubmit} className="sell-form" noValidate>
-                                <div className="sell-field">
-                                    <label className="sell-label" htmlFor="businessName">Shop / Business Name <span className="sell-required">*</span></label>
-                                    <input
-                                        id="businessName"
-                                        type="text"
-                                        className="sell-input"
-                                        value={sellerForm.businessName}
-                                        onChange={e => setSellerForm(prev => ({ ...prev, businessName: e.target.value }))}
-                                        placeholder="e.g., Sri Lakshmi Fresh Mart"
-                                        required
-                                    />
-                                </div>
-
-                                <div className="sell-row">
-                                    <div className="sell-field">
-                                        <label className="sell-label" htmlFor="businessType">Store Category</label>
-                                        <select
-                                            id="businessType"
-                                            className="sell-input sell-select"
-                                            value={sellerForm.businessType}
-                                            onChange={e => setSellerForm(prev => ({ ...prev, businessType: e.target.value }))}
-                                        >
-                                            {BUSINESS_TYPES.map(bt => (
-                                                <option key={bt.value} value={bt.value}>{bt.label}</option>
-                                            ))}
-                                        </select>
-                                    </div>
-                                    <div className="sell-field">
-                                        <label className="sell-label" htmlFor="sellerCity">District / City <span className="sell-required">*</span></label>
-                                        <select
-                                            id="sellerCity"
-                                            className="sell-input sell-select"
-                                            value={sellerForm.city}
-                                            onChange={e => setSellerForm(prev => ({ ...prev, city: e.target.value }))}
-                                        >
-                                            {districtsList.map(d => <option key={d} value={d}>{d}</option>)}
-                                        </select>
-                                    </div>
-                                </div>
-
-                                <div className="sell-row">
-                                    <div className="sell-field">
-                                        <label className="sell-label" htmlFor="contactPhone">Contact Phone <span className="sell-required">*</span></label>
-                                        <input
-                                            id="contactPhone"
-                                            type="tel"
-                                            className="sell-input"
-                                            value={sellerForm.contactPhone}
-                                            onChange={e => setSellerForm(prev => ({ ...prev, contactPhone: e.target.value }))}
-                                            placeholder="+91 98765 43210"
-                                            inputMode="tel"
-                                            maxLength={30}
-                                            required
-                                        />
-                                    </div>
-                                    <div className="sell-field">
-                                        <label className="sell-label" htmlFor="contactEmail">Shop Email</label>
-                                        <input
-                                            id="contactEmail"
-                                            type="email"
-                                            className="sell-input"
-                                            value={sellerForm.contactEmail}
-                                            onChange={e => setSellerForm(prev => ({ ...prev, contactEmail: e.target.value }))}
-                                            placeholder="shop@example.com"
-                                        />
-                                    </div>
-                                </div>
-
-                                <div className="sell-row">
-                                    <div className="sell-field">
-                                        <label className="sell-label" htmlFor="addressLine1">Shop Address</label>
-                                        <input
-                                            id="addressLine1"
-                                            type="text"
-                                            className="sell-input"
-                                            value={sellerForm.addressLine1}
-                                            onChange={e => setSellerForm(prev => ({ ...prev, addressLine1: e.target.value }))}
-                                            placeholder="Street address, area"
-                                        />
-                                    </div>
-                                    <div className="sell-field">
-                                        <label className="sell-label" htmlFor="postalCode">PIN Code</label>
-                                        <input
-                                            id="postalCode"
-                                            type="text"
-                                            className="sell-input"
-                                            value={sellerForm.postalCode}
-                                            onChange={e => setSellerForm(prev => ({ ...prev, postalCode: e.target.value }))}
-                                            placeholder="600001"
-                                            maxLength={20}
-                                        />
-                                    </div>
-                                </div>
-
-                                <button
-                                    type="submit"
-                                    className="sell-btn-primary sell-btn-submit"
-                                    disabled={applySubmitting}
-                                >
-                                    {applySubmitting ? 'Submitting Application…' : 'Submit Seller Application'}
-                                </button>
-                            </form>
-                        )}
-                    </div>
-                </div>
-            </PageTransition>
-        );
-    }
 
     return (
         <PageTransition>

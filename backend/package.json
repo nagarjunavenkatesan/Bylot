@@ -9,6 +9,7 @@
     "schema": "node scripts/runSchema.js",
     "migrate": "node scripts/migrate.js",
     "create-admin": "node scripts/createAdmin.js",
+    "promote-admin": "node scripts/promoteAdmin.js",
     "verify-user": "node scripts/verifyUser.js",
     "security-audit": "node scripts/securityAudit.js",
     "seed-benchmark": "node scripts/seedBenchmark.js",

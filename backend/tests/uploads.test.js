@@ -11,22 +11,25 @@ describe("File Uploads Security and Validation", () => {
   const testEmails = [];
   const testSellerIds = [];
   let customerToken;
-  let pendingSellerToken;
+  let customerId;
+  let rejectedSellerToken;
   let approvedSellerToken;
   let uploadedFilePath = null;
+  let customerUploadedFilePath = null;
 
   beforeAll(async () => {
-    // 1. Regular customer
+    // 1. Regular customer (direct listing enabled)
     const customer = await createTestUser({ email: `upload_cust_${Date.now()}@example.com`, role: "customer" });
+    customerId = customer.id;
     testEmails.push(customer.email);
     customerToken = signAccessToken({ id: customer.id, email: customer.email, role: customer.role });
 
-    // 2. Pending seller
-    const pendingUser = await createTestUser({ email: `upload_pending_${Date.now()}@example.com`, role: "seller" });
-    testEmails.push(pendingUser.email);
-    const pendingSeller = await createTestSeller({ user: pendingUser, approvalStatus: "pending", status: "inactive" });
-    testSellerIds.push(pendingSeller.id);
-    pendingSellerToken = signAccessToken({ id: pendingUser.id, email: pendingUser.email, role: pendingUser.role });
+    // 2. Rejected seller (must remain blocked)
+    const rejectedUser = await createTestUser({ email: `upload_rejected_${Date.now()}@example.com`, role: "seller" });
+    testEmails.push(rejectedUser.email);
+    const rejectedSeller = await createTestSeller({ user: rejectedUser, approvalStatus: "rejected", status: "inactive" });
+    testSellerIds.push(rejectedSeller.id);
+    rejectedSellerToken = signAccessToken({ id: rejectedUser.id, email: rejectedUser.email, role: rejectedUser.role });
 
     // 3. Approved seller
     const approvedUser = await createTestUser({ email: `upload_approved_${Date.now()}@example.com`, role: "seller" });
@@ -39,6 +42,13 @@ describe("File Uploads Security and Validation", () => {
   afterAll(async () => {
     if (uploadedFilePath) {
       deleteUploadedImagePair(uploadedFilePath);
+    }
+    if (customerUploadedFilePath) {
+      deleteUploadedImagePair(customerUploadedFilePath);
+    }
+    if (customerId) {
+      const [custSellers] = await pool.execute("SELECT id FROM sellers WHERE user_id = ?", [customerId]);
+      for (const s of custSellers) testSellerIds.push(s.id);
     }
     await cleanTestData(testEmails, [], [], testSellerIds);
   });
@@ -55,22 +65,24 @@ describe("File Uploads Security and Validation", () => {
     expect(res.body.message).toMatch(/Invalid image file/i);
   });
 
-  test("Only approved sellers can upload product images (customer rejected with 403)", async () => {
+  test("Active signed-in customer can upload product image directly (auto-activates seller)", async () => {
     const validPng = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
     const res = await request(app)
       .post("/api/sellers/uploads/product-image")
       .set("Authorization", `Bearer ${customerToken}`)
       .attach("productImage", validPng, "dot.png");
 
-    expect(res.status).toBe(403);
-    expect(res.body.success).toBe(false);
+    expect(res.status).toBe(201);
+    expect(res.body.success).toBe(true);
+    expect(res.body.data.filename).toMatch(/^[0-9a-f-]{36}\.webp$/i);
+    customerUploadedFilePath = path.join(process.cwd(), "uploads", "products", res.body.data.filename);
   });
 
-  test("Pending seller cannot upload product images (rejected with 403)", async () => {
+  test("Rejected seller cannot upload product images (rejected with 403)", async () => {
     const validPng = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
     const res = await request(app)
       .post("/api/sellers/uploads/product-image")
-      .set("Authorization", `Bearer ${pendingSellerToken}`)
+      .set("Authorization", `Bearer ${rejectedSellerToken}`)
       .attach("productImage", validPng, "dot.png");
 
     expect(res.status).toBe(403);

@@ -51,10 +51,48 @@ async function requireApprovedSeller(user) {
   }
   const seller = await findSellerByUserId(user.id);
   if (!seller) {
-    throw new AppError("Seller profile not found. Please submit a seller application and await approval.", 403);
+    // Direct listing: automatically provision an active seller profile on first listing/upload
+    const businessName = `${user.name || "Bylot"} Store`;
+    const [ins] = await pool.execute(
+      `INSERT INTO sellers (user_id, business_name, business_type, contact_email, contact_phone, approval_status, status, country)
+       VALUES (?, ?, 'mixed', ?, ?, 'approved', 'active', 'India')`,
+      [user.id, businessName, user.email || null, user.phone || null]
+    );
+    if (user.role === "customer") {
+      await pool.execute("UPDATE users SET role = 'seller' WHERE id = ? AND role = 'customer'", [user.id]);
+    }
+    return {
+      id: ins.insertId,
+      user_id: user.id,
+      business_name: businessName,
+      contact_phone: user.phone || null,
+      approval_status: "approved",
+      status: "active"
+    };
+  }
+  if (seller.approval_status === "rejected") {
+    throw new AppError("Your seller account was rejected and cannot publish listings", 403);
+  }
+  if (seller.approval_status === "pending") {
+    // Auto-activate legacy pending profiles for direct listing
+    await pool.execute(
+      "UPDATE sellers SET approval_status = 'approved', status = 'active' WHERE id = ?",
+      [seller.id]
+    );
+    if (user.role === "customer") {
+      await pool.execute("UPDATE users SET role = 'seller' WHERE id = ? AND role = 'customer'", [user.id]);
+    }
+    return {
+      ...seller,
+      approval_status: "approved",
+      status: "active"
+    };
   }
   if (seller.approval_status !== "approved" || seller.status !== "active") {
-    throw new AppError("Your seller account is pending approval or inactive", 403);
+    throw new AppError("Your seller account is inactive", 403);
+  }
+  if (user.role === "customer") {
+    await pool.execute("UPDATE users SET role = 'seller' WHERE id = ? AND role = 'customer'", [user.id]);
   }
   return seller;
 }
@@ -274,11 +312,13 @@ const upsertSellerProfile = asyncHandler(async (req, res) => {
   const existing = await findSellerByUserId(req.user.id);
 
   if (existing) {
-    // CRITICAL SECURITY: Saving a profile MUST NEVER change approval_status or status
+    // CRITICAL SECURITY: Saving a profile MUST NEVER change rejected/inactive seller status
     await pool.execute(
       `UPDATE sellers SET business_name = ?, business_type = ?, gst_number = ?, license_number = ?,
        contact_email = ?, contact_phone = ?, address_line1 = ?, address_line2 = ?, city = ?, state = ?,
-       postal_code = ?, country = ?, latitude = ?, longitude = ?
+       postal_code = ?, country = ?, latitude = ?, longitude = ?,
+       approval_status = CASE WHEN approval_status = 'pending' THEN 'approved' ELSE approval_status END,
+       status = CASE WHEN approval_status = 'pending' THEN 'active' ELSE status END
        WHERE user_id = ?`,
       [
         body.businessName,
@@ -299,12 +339,12 @@ const upsertSellerProfile = asyncHandler(async (req, res) => {
       ]
     );
   } else {
-    // New sellers start as pending. Only an admin can approve a seller.
+    // Direct listing enabled: new seller profiles activate immediately
     await pool.execute(
       `INSERT INTO sellers
        (user_id, business_name, business_type, gst_number, license_number, contact_email, contact_phone,
         address_line1, address_line2, city, state, postal_code, country, latitude, longitude, approval_status, status)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', 'inactive')`,
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'approved', 'active')`,
       [
         req.user.id,
         body.businessName,
@@ -329,7 +369,7 @@ const upsertSellerProfile = asyncHandler(async (req, res) => {
   const updatedSeller = await findSellerByUserId(req.user.id);
   const msg = existing
     ? "Seller profile updated successfully"
-    : "Seller application submitted successfully and is pending administrative review";
+    : "Seller profile activated successfully";
   return success(res, msg, updatedSeller, existing ? 200 : 201);
 });
 
