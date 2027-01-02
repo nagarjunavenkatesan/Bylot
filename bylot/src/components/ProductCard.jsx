@@ -3,8 +3,9 @@ import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
 import Card from './Card';
 import { FaTrash, FaEdit, FaFlag } from 'react-icons/fa';
-import { apiRequest, getAccessToken, deleteProduct } from '../api/backendApi';
+import { apiRequest, getAccessToken, deleteProduct, resolveImageUrl } from '../api/backendApi';
 import { useAuth } from '../context/AuthContext';
+import { useDialog } from '../context/DialogContext';
 import { getProductPricing } from '../utils/pricing';
 import { formatCardExpiry } from '../utils/expiry';
 
@@ -20,6 +21,7 @@ const REPORT_REASONS = [
 const ProductCard = ({ product, isOwner, onDelete, isAdmin, onAdminDelete, topHeader, isSelected = false, className = '' }) => {
     const auth = useAuth();
     const user = auth?.user || null;
+    const { showAlert } = useDialog();
 
     // Hooks must be called unconditionally on every render
     const [showDeleteModal, setShowDeleteModal] = useState(false);
@@ -41,7 +43,7 @@ const ProductCard = ({ product, isOwner, onDelete, isAdmin, onAdminDelete, topHe
 
         const token = getAccessToken();
         if (!token) {
-            alert('Please log in to report a product.');
+            await showAlert('Please log in to report a product.', { title: 'Sign In Required', variant: 'warning' });
             return;
         }
 
@@ -55,7 +57,7 @@ const ProductCard = ({ product, isOwner, onDelete, isAdmin, onAdminDelete, topHe
             setShowReport(false);
             setDescription('');
         } catch (err) {
-            alert(err.message || 'Failed to submit report. Please try again.');
+            await showAlert(err.message || 'Failed to submit report. Please try again.', { title: 'Report Failed', variant: 'danger' });
         } finally {
             setReporting(false);
         }
@@ -72,9 +74,13 @@ const ProductCard = ({ product, isOwner, onDelete, isAdmin, onAdminDelete, topHe
     );
     const isNearExpiry = !isExpired && (product.expiryStatus === 'Near Expiry' || product.expiryStatus === 'Expiring Soon');
 
+    const resolvedMainImage = product.image || (product.image_url ? resolveImageUrl(product.image_url) : '');
+    const initialCardImage = (/\.webp(\?.*)?$/i.test(resolvedMainImage) && !/_thumb\.webp(\?.*)?$/i.test(resolvedMainImage))
+        ? resolvedMainImage.replace(/\.webp(\?.*)?$/i, '_thumb.webp$1')
+        : (resolvedMainImage || '/hero-market.jpg');
+
     return (
-        <Card className={`listing-card google-skill-card ${isSelected ? 'is-selected' : ''} ${className}`.trim()}>
-            <div className="google-card-accent-bar" />
+        <Card className={`listing-card ${isSelected ? 'is-selected' : ''} ${className}`.trim()}>
 
             {/* Integrated Top Header (e.g. Admin selection checkbox & Product ID) */}
             {topHeader && (
@@ -87,7 +93,7 @@ const ProductCard = ({ product, isOwner, onDelete, isAdmin, onAdminDelete, topHe
             <Link to={`/product/${product.id}`} style={{ display: 'block', color: 'inherit' }}>
                 <div className="listing-image-container">
                     <img
-                        src={(product.image || '').includes('.webp') && !(product.image || '').includes('_thumb.webp') ? product.image.replace('.webp', '_thumb.webp') : (product.image || 'https://images.unsplash.com/photo-1542838132-92c53300491e?auto=format&fit=crop&w=600&q=80')}
+                        src={initialCardImage}
                         alt={product.name ? `Buy ${product.name} near-expiry deal` : 'Product image'}
                         className="card-image"
                         width="300"
@@ -97,15 +103,15 @@ const ProductCard = ({ product, isOwner, onDelete, isAdmin, onAdminDelete, topHe
                         onError={e => {
                             const img = e.currentTarget;
                             const step = img.dataset.fallbackStep || '0';
-                            if (step === '0' && img.src.includes('_thumb.webp') && product.image) {
+                            if (step === '0' && img.src.includes('_thumb.webp') && resolvedMainImage) {
                                 img.dataset.fallbackStep = '1';
-                                img.src = product.image;
+                                img.src = resolvedMainImage;
                             } else if (step !== '2') {
                                 img.dataset.fallbackStep = '2';
-                                img.src = 'https://images.unsplash.com/photo-1542838132-92c53300491e?auto=format&fit=crop&w=600&q=80';
+                                img.src = '/hero-market.jpg';
                             } else {
                                 img.onerror = null;
-                                img.src = 'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" width="300" height="225" viewBox="0 0 300 225"%3E%3Crect width="300" height="225" fill="%23eef2ff"/%3E%3Ctext x="50%25" y="50%25" dominant-baseline="middle" text-anchor="middle" fill="%234f46e5" font-family="sans-serif" font-size="14"%3EBylot Deal%3C/text%3E%3C/svg%3E';
+                                img.src = 'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" width="300" height="225" viewBox="0 0 300 225"%3E%3Crect width="300" height="225" fill="%23f2ece1"/%3E%3Ctext x="50%25" y="50%25" dominant-baseline="middle" text-anchor="middle" fill="%230f766e" font-family="sans-serif" font-size="14" font-weight="bold"%3EBylot Deal%3C/text%3E%3C/svg%3E';
                             }
                         }}
                     />
@@ -221,11 +227,11 @@ const ProductCard = ({ product, isOwner, onDelete, isAdmin, onAdminDelete, topHe
                                 await onDelete(product.id);
                             } else {
                                 await deleteProduct(product.id);
-                                alert('Item deleted successfully.');
+                                await showAlert('Item deleted successfully.', { title: 'Item Deleted', variant: 'success' });
                             }
                             setShowDeleteModal(false);
                         } catch (err) {
-                            alert(err.message || 'Failed to delete item.');
+                            await showAlert(err.message || 'Failed to delete item.', { title: 'Could Not Delete Item', variant: 'danger' });
                         } finally {
                             setIsDeleting(false);
                         }

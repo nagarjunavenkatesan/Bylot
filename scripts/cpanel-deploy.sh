@@ -6,13 +6,34 @@ set -euo pipefail
 # Never resets Git, force-pushes, or drops database tables.
 #
 # Usage from cPanel > Terminal:
-#   bash scripts/cpanel-deploy.sh [branch]
+#   bash scripts/cpanel-deploy.sh              Pull the current branch and deploy it
+#   bash scripts/cpanel-deploy.sh <branch>     Pull that branch (must be checked out)
+#   bash scripts/cpanel-deploy.sh --no-pull    Deploy the files already here
+# First install: use scripts/cpanel-setup.sh instead.
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
-BRANCH="${1:-main}"
-
 cd "${REPO_ROOT}"
+# shellcheck source=scripts/cpanel-env.sh
+source "${REPO_ROOT}/scripts/cpanel-env.sh"
+activate_cpanel_node
+
+PULL=true
+CURRENT_BRANCH="$(git rev-parse --abbrev-ref HEAD)"
+BRANCH="${CURRENT_BRANCH}"
+if [ "${1:-}" = "--no-pull" ]; then
+  PULL=false
+elif [ -n "${1:-}" ]; then
+  BRANCH="$1"
+fi
+if [ "${PULL}" = true ] && [ "${BRANCH}" != "${CURRENT_BRANCH}" ]; then
+  echo "ERROR: '${BRANCH}' is not checked out (current: ${CURRENT_BRANCH}). Run: git checkout ${BRANCH}" >&2
+  exit 1
+fi
+if [ "${PULL}" = true ] && [ "${BRANCH}" = "HEAD" ]; then
+  echo "ERROR: No branch is checked out (after a rollback?). Run: git checkout main" >&2
+  exit 1
+fi
 
 echo "==> [1/9] Checking Git working tree safety..."
 if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
@@ -21,7 +42,7 @@ if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
   exit 1
 fi
 
-PREV_COMMIT="$(git rev-parse --short HEAD)"
+PREV_COMMIT="${BYLOT_PREV_COMMIT:-$(git rev-parse --short HEAD)}"
 echo "Current commit: ${PREV_COMMIT} (save this SHA if you ever need to roll back)"
 
 echo "==> [2/9] Verifying required .env configuration (without printing values)..."
@@ -60,24 +81,39 @@ if (!enc || enc.length < 32) {
 console.log('Verified required environment keys in ' + process.argv[1]);
 " "${ENV_FILE}"
 
-echo "==> [3/9] Pulling fast-forward updates from origin/${BRANCH}..."
-git fetch origin "${BRANCH}"
-git pull --ff-only origin "${BRANCH}"
+if [ "${PULL}" = true ]; then
+  echo "==> [3/9] Pulling fast-forward updates from origin/${BRANCH}..."
+  git pull --ff-only origin "${BRANCH}"
+  # The pull may have changed this script, so continue with the new version
+  BYLOT_PREV_COMMIT="${PREV_COMMIT}" exec bash "${REPO_ROOT}/scripts/cpanel-deploy.sh" --no-pull
+fi
+echo "==> [3/9] Using the files already in this folder."
 
 echo "==> [4/9] Installing backend production dependencies..."
-if [ -f "${REPO_ROOT}/backend/package-lock.json" ]; then
-  npm --prefix "${REPO_ROOT}/backend" ci --omit=dev --no-audit --no-fund
+# Skipped when the package list is unchanged: npm ci deletes node_modules first, while the site is running
+LOCK_FILE="${REPO_ROOT}/backend/package-lock.json"
+LOCK_STAMP="${REPO_ROOT}/backend/node_modules/.deployed-package-lock.json"
+if cmp -s "${LOCK_FILE}" "${LOCK_STAMP}"; then
+  echo "Packages unchanged, nothing to install."
+elif [ -L "${REPO_ROOT}/backend/node_modules" ]; then
+  # Application root is backend/: cPanel links node_modules to its own Node.js folder, so keep the link.
+  # --no-save: leave package-lock.json untouched, or the next pull would be refused
+  (cd "${REPO_ROOT}/backend" && npm install --omit=dev --no-save --no-audit --no-fund)
+  cp "${LOCK_FILE}" "${LOCK_STAMP}"
 else
-  npm --prefix "${REPO_ROOT}/backend" install --omit=dev --no-audit --no-fund
+  (cd "${REPO_ROOT}/backend" && npm ci --omit=dev --no-audit --no-fund)
+  cp "${LOCK_FILE}" "${LOCK_STAMP}"
 fi
 
-echo "==> [5/9] Installing frontend dependencies & building production React bundle..."
-if [ -f "${REPO_ROOT}/bylot/package-lock.json" ]; then
-  npm --prefix "${REPO_ROOT}/bylot" ci --no-audit --no-fund
+echo "==> [5/9] Installing the React website..."
+if node scripts/frontend-build.js check; then
+  node scripts/frontend-build.js install
 else
-  npm --prefix "${REPO_ROOT}/bylot" install --no-audit --no-fund
+  echo "Building on this server instead. If it is killed or runs out of memory, run"
+  echo "'npm run cpanel:build' on your own computer, commit frontend-build/, push, and deploy again."
+  # --include=dev: Vite is a dev dependency, which npm skips when NODE_ENV=production
+  (cd "${REPO_ROOT}/bylot" && npm ci --include=dev --no-audit --no-fund && npm run build)
 fi
-npm --prefix "${REPO_ROOT}/bylot" run build
 
 if [ ! -f "${REPO_ROOT}/bylot/dist/index.html" ]; then
   echo "ERROR: Frontend build did not produce bylot/dist/index.html." >&2
@@ -100,7 +136,8 @@ pingDatabase()
   });
 "
 
-echo "==> [7/9] Running approved idempotent database migrations..."
+echo "==> [7/9] Creating missing tables and running idempotent database migrations..."
+node "${REPO_ROOT}/backend/scripts/runSchema.js"
 node "${REPO_ROOT}/backend/scripts/migrate.js"
 
 echo "==> [8/9] Restarting cPanel Phusion Passenger Node.js application..."
@@ -116,7 +153,8 @@ console.log('Express application module loaded cleanly.');
 pool.end().catch(() => {});
 "
 
-HEALTH_URL="${DEPLOY_HEALTH_URL:-https://bylot.in/health}"
+SITE="$(node -p "require('./backend/config/env').siteUrl")"
+HEALTH_URL="${DEPLOY_HEALTH_URL:-${SITE}/health}"
 if command -v curl >/dev/null 2>&1; then
   sleep 2
   if curl -fsS --max-time 8 "${HEALTH_URL}" >/dev/null 2>&1; then

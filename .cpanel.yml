@@ -1,6 +1,5 @@
 ---
+# Used by cPanel > Git Version Control > "Deploy HEAD Commit"
 deployment:
   tasks:
-    - export DEPLOYPATH=$(pwd)
-    - mkdir -p "$DEPLOYPATH/tmp" "$DEPLOYPATH/backend/tmp"
-    - touch "$DEPLOYPATH/tmp/restart.txt" "$DEPLOYPATH/backend/tmp/restart.txt"
+    - /bin/bash scripts/cpanel-deploy.sh --no-pull

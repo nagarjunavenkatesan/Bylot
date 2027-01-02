@@ -8,14 +8,17 @@ import { productSEO, pageSEO, breadcrumbSEO } from '../utils/seo';
 import '../styles/ProductDetails.css';
 import { getProductPricing } from '../utils/pricing';
 import { useAuth } from '../context/AuthContext';
+import { useDialog } from '../context/DialogContext';
 import NotFound from './NotFound';
 
 const ProductDetails = () => {
     const { id } = useParams();
     const navigate = useNavigate();
     const { user: currentUser } = useAuth();
+    const { showAlert, showConfirm } = useDialog();
     const [product, setProduct] = React.useState(null);
     const [loading, setLoading] = React.useState(true);
+    const [deleting, setDeleting] = React.useState(false);
     const [errorInfo, setErrorInfo] = React.useState(null);
     const [retryTick, setRetryTick] = React.useState(0);
 
@@ -108,14 +111,24 @@ const ProductDetails = () => {
     );
 
     const handleDelete = async () => {
-        if (!window.confirm('Are you sure you want to delete this item?')) return;
+        if (deleting) return;
+        const confirmed = await showConfirm('Are you sure you want to delete this item?', {
+            title: 'Delete Item',
+            variant: 'danger',
+            confirmText: 'Delete',
+            cancelText: 'Cancel',
+        });
+        if (!confirmed) return;
+        setDeleting(true);
         try {
             if (isAdmin) await adminDeleteProduct(id);
             else await deleteProduct(id);
-            alert('Item deleted successfully.');
+            await showAlert('Item deleted successfully.', { title: 'Item Deleted', variant: 'success' });
             navigate('/');
         } catch (err) {
-            alert(`Error deleting item: ${err.message}`);
+            await showAlert(`Error deleting item: ${err.message}`, { title: 'Could Not Delete Item', variant: 'danger' });
+        } finally {
+            setDeleting(false);
         }
     };
 
@@ -128,7 +141,7 @@ const ProductDetails = () => {
         } else {
             try {
                 await navigator.clipboard.writeText(window.location.href);
-                alert('Link copied to clipboard!');
+                await showAlert('Link copied to clipboard!', { title: 'Link Copied', variant: 'success' });
             } catch (err) {
                 console.error('Clipboard write failed:', err);
             }
@@ -151,21 +164,21 @@ const ProductDetails = () => {
                 <div className="details-grid">
                     <div className="product-image-section">
                         <img
-                            src={product.image || 'https://images.unsplash.com/photo-1542838132-92c53300491e?auto=format&fit=crop&w=800&q=80'}
-                            alt={product.name ? `${product.name} - Near-Expiry Product Deal` : 'Product Image'}
+                            src={product.image || '/hero-market.jpg'}
+                            alt={product.name ? `${product.name} - Near-Expiry Product Deal on BYLOT` : 'Product Image'}
                             className="main-image"
                             width="500"
                             height="400"
                             loading="eager"
                             fetchPriority="high"
                             decoding="async"
-                            onError={e => { e.target.onerror = null; e.target.src = 'https://images.unsplash.com/photo-1542838132-92c53300491e?auto=format&fit=crop&w=800&q=80'; }}
+                            onError={e => { e.currentTarget.onerror = null; e.currentTarget.src = '/hero-market.jpg'; }}
                         />
                     </div>
                     <div className="product-info-section">
                         <div className="product-header">
                             <div>
-                                <span style={{ fontSize: '0.85rem', fontWeight: '800', color: 'var(--primary)', background: 'rgba(99, 102, 241, 0.14)', padding: '3px 10px', borderRadius: '8px', display: 'inline-block', marginBottom: '0.5rem' }}>
+                                <span style={{ fontSize: '0.85rem', fontWeight: '800', color: 'var(--primary)', background: 'var(--primary-soft)', padding: '3px 10px', borderRadius: '8px', display: 'inline-block', marginBottom: '0.5rem' }}>
                                     Item ID: {product.product_item_id || `#${product.id}`}
                                 </span>
                                 <h1>{product.name}</h1>
@@ -189,11 +202,44 @@ const ProductDetails = () => {
                         </div>
                         <div className="info-row">
                             <span className="label">Location:</span>
-                            <span className="value">{product.location || 'Not specified'}</span>
+                            <span className="value" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '0.5rem' }}>
+                                <span>{product.location || 'Not specified'}</span>
+                                {product.mapUrl && /^https?:\/\//i.test(product.mapUrl) && (
+                                    <a
+                                        href={product.mapUrl}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        style={{ color: 'var(--primary)', fontWeight: 700, textDecoration: 'underline' }}
+                                    >
+                                        Open in Google Maps ↗
+                                    </a>
+                                )}
+                            </span>
                         </div>
+                        {product.seller_phone && (
+                            <div className="info-row">
+                                <span className="label">Phone:</span>
+                                <span className="value">
+                                    <a
+                                        href={`tel:${String(product.seller_phone).replace(/[^\d+\-()\s]/g, '')}`}
+                                        style={{ color: 'var(--primary)', fontWeight: 700, textDecoration: 'underline' }}
+                                    >
+                                        {product.seller_phone}
+                                    </a>
+                                </span>
+                            </div>
+                        )}
                         <div className="info-row">
                             <span className="label">Seller:</span>
-                            <span className="value">{product.seller_name || 'Unknown Seller'}</span>
+                            <span className="value">
+                                {product.seller_id ? (
+                                    <Link to={`/seller/${product.seller_id}`} style={{ color: 'var(--primary)', fontWeight: 700, textDecoration: 'underline' }}>
+                                        {product.seller_name || 'View Seller Storefront'}
+                                    </Link>
+                                ) : (
+                                    product.seller_name || 'Local Seller'
+                                )}
+                            </span>
                         </div>
                         <div className="description-block">
                             <h3>Description</h3>
@@ -203,15 +249,33 @@ const ProductDetails = () => {
                             {(isOwner || isAdmin) ? (
                                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem', width: '100%' }}>
                                     <Button variant="outline" onClick={() => navigate(`/edit-item/${id}`)}>Edit Item</Button>
-                                    <Button variant="primary" style={{ backgroundColor: 'var(--error)', borderColor: 'var(--error)' }} onClick={handleDelete}>Delete Item</Button>
+                                    <Button variant="danger" onClick={handleDelete} disabled={deleting}>{deleting ? 'Deleting...' : 'Delete Item'}</Button>
                                 </div>
                             ) : (
-                                <Button variant="primary" size="lg" className="w-full" onClick={() => product.seller_id && navigate(`/seller/${product.seller_id}`)}>Contact Seller</Button>
+                                <div style={{ display: 'grid', gridTemplateColumns: product.seller_phone ? '1fr 1fr' : '1fr', gap: '0.75rem', width: '100%' }}>
+                                    {product.seller_phone && (
+                                        <a
+                                            href={`tel:${String(product.seller_phone).replace(/[^\d+\-()\s]/g, '')}`}
+                                            className="btn btn-primary btn-lg w-full"
+                                            style={{ textDecoration: 'none' }}
+                                        >
+                                            Call Seller
+                                        </a>
+                                    )}
+                                    <Button variant={product.seller_phone ? 'outline' : 'primary'} size="lg" className="w-full" onClick={() => product.seller_id && navigate(`/seller/${product.seller_id}`)}>Contact Seller</Button>
+                                </div>
                             )}
                             <Button variant="outline" size="lg" className="w-full" onClick={handleShare}>Share</Button>
                         </div>
                     </div>
                 </div>
+                <nav aria-label="Explore related deals" style={{ marginTop: '2rem', paddingTop: '1.25rem', borderTop: '1px solid var(--border)', display: 'flex', flexWrap: 'wrap', gap: '0.65rem', fontSize: '0.9rem' }}>
+                    <Link to={`/category/${(product.category || 'daily-essentials').toLowerCase().replace(/\s+/g, '-')}`} className="btn btn-outline btn-sm">
+                        More {product.category || 'Daily Essentials'} Deals
+                    </Link>
+                    <Link to="/browse" className="btn btn-outline btn-sm">Browse All Tamil Nadu Deals</Link>
+                    <Link to="/faq" className="btn btn-outline btn-sm">Buyer &amp; Expiry Safety FAQ</Link>
+                </nav>
             </div>
         </PageTransition>
     );

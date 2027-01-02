@@ -6,7 +6,7 @@ import ProductCard from '../components/ProductCard';
 import Pagination from '../components/Pagination';
 import Loader from '../components/Loader';
 import { fetchProductsPage } from '../api/backendApi';
-import { categorySEO, slugToTitle, itemListSEO } from '../utils/seo';
+import { categorySEO, slugToTitle, itemListSEO, CATEGORY_GUIDES, TAMIL_NADU_CITIES } from '../utils/seo';
 import NotFound from './NotFound';
 import '../styles/Browse.css';
 
@@ -43,6 +43,7 @@ const Category = () => {
     const categoryName = CATEGORY_SLUG_MAP[formattedSlug] || slugToTitle(formattedSlug);
 
     const [products, setProducts] = useState([]);
+    const [paginationMeta, setPaginationMeta] = useState({ page: 1, totalPages: 1, total: 0, hasMore: false, approximate: false });
     const [currentPage, setCurrentPage] = useState(1);
     const [pageSize, setPageSize] = useState(12);
     const [loading, setLoading] = useState(true);
@@ -52,14 +53,14 @@ const Category = () => {
         setLoading(true);
         setFetchError(null);
         try {
-            const result = await fetchProductsPage({ page: 1, limit: 50 });
-            const allProducts = Array.isArray(result?.items) ? result.items : [];
-            const filtered = allProducts.filter(p => {
-                if (!p) return false;
-                if (!p.category) return true;
-                return p.category.toLowerCase() === categoryName.toLowerCase();
+            const result = await fetchProductsPage({
+                page: currentPage,
+                limit: pageSize,
+                category: formattedSlug,
             });
-            setProducts(filtered);
+            const items = Array.isArray(result?.items) ? result.items : [];
+            setProducts(items);
+            setPaginationMeta(result?.meta || { page: currentPage, totalPages: 1, total: items.length, hasMore: false, approximate: false });
         } catch (err) {
             console.error('Error fetching category products:', err);
             setFetchError(err.message || 'Unable to load category deals.');
@@ -67,15 +68,18 @@ const Category = () => {
         } finally {
             setLoading(false);
         }
-    }, [categoryName]);
+    }, [formattedSlug, currentPage, pageSize]);
 
     useEffect(() => {
         setCurrentPage(1);
+    }, [formattedSlug]);
+
+    useEffect(() => {
         loadCategoryProducts();
     }, [loadCategoryProducts]);
 
-    const totalPages = Math.max(1, Math.ceil(products.length / pageSize));
-    const pagedProducts = products.slice((currentPage - 1) * pageSize, currentPage * pageSize);
+    const totalPages = Math.max(1, Number(paginationMeta.totalPages) || 1);
+    const pagedProducts = products;
 
     const seoProps = categorySEO(categoryName, formattedSlug, products.length);
 
@@ -132,10 +136,12 @@ const Category = () => {
                             ))}
                         </div>
                         <Pagination
-                            page={currentPage}
+                            page={paginationMeta.page || currentPage}
                             totalPages={totalPages}
-                            totalItems={products.length}
+                            totalItems={Math.max(products.length, Number(paginationMeta.total) || 0)}
                             pageSize={pageSize}
+                            hasMore={Boolean(paginationMeta.hasMore)}
+                            approximate={Boolean(paginationMeta.approximate)}
                             onPageChange={(nextPage) => {
                                 setCurrentPage(nextPage);
                                 window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -157,6 +163,37 @@ const Category = () => {
                         </div>
                     </div>
                 )}
+
+                <section className="card" style={{ padding: '1.5rem', marginTop: '2rem', borderRadius: '12px' }} aria-label={`${categoryName} buying guide`}>
+                    <h2 style={{ fontSize: '1.2rem', color: 'var(--primary)', marginBottom: '0.5rem' }}>
+                        About {categoryName} Deals on Bylot Tamil Nadu
+                    </h2>
+                    <p style={{ color: 'var(--text-main)', lineHeight: '1.62', fontSize: '0.94rem', marginBottom: '0.6rem' }}>
+                        {CATEGORY_GUIDES[formattedSlug]?.summary || `Shop verified discounted ${categoryName.toLowerCase()} listed directly by neighborhood merchants across Tamil Nadu.`}
+                    </p>
+                    <p style={{ color: 'var(--text-muted)', lineHeight: '1.55', fontSize: '0.88rem', marginBottom: '0.9rem' }}>
+                        <strong>Buyer tip:</strong> {CATEGORY_GUIDES[formattedSlug]?.tip || 'Review each listing’s Item ID, MRP comparison, and expiry date before pickup.'}
+                    </p>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.45rem' }}>
+                        {TAMIL_NADU_CITIES.slice(0, 6).map(city => (
+                            <Link
+                                key={city.slug}
+                                to={`/location/${city.slug}`}
+                                style={{
+                                    padding: '0.28rem 0.65rem',
+                                    borderRadius: '999px',
+                                    background: 'var(--primary-soft)',
+                                    color: 'var(--primary)',
+                                    fontWeight: 700,
+                                    fontSize: '0.78rem',
+                                    textDecoration: 'none',
+                                }}
+                            >
+                                {city.name} {categoryName}
+                            </Link>
+                        ))}
+                    </div>
+                </section>
             </div>
         </PageTransition>
     );

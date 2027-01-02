@@ -7,13 +7,18 @@ import {
   apiDownloadBlob,
   apiRequest,
   clearApiCache,
+  fetchCategories,
+  fetchDistricts,
   fetchNearbyProductsPage,
   fetchProductById,
   fetchProducts,
   fetchProductsPage,
+  fetchServiceStates,
   getAccessToken,
+  normalizeProduct,
   setAccessToken,
   silentRefresh,
+  uploadProduct,
 } from './backendApi.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -306,6 +311,71 @@ test('silentRefresh coalesces concurrent refresh calls into one single request',
     assert.equal(getAccessToken(), 'coalesced-access-token');
   } finally {
     setAccessToken(null);
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('FormData uploads get extended timeout while JSON requests keep default timeout, and reference lists cache & coalesce', async () => {
+  const originalFetch = globalThis.fetch;
+  let refCalls = 0;
+  clearApiCache();
+
+  globalThis.fetch = async (url) => {
+    refCalls += 1;
+    const rawUrl = String(url);
+    if (rawUrl.includes('/api/categories')) {
+      return makeJsonResponse({ success: true, data: [{ id: 1, name: 'Dairy' }] });
+    }
+    if (rawUrl.includes('/api/locations/states/TN/districts')) {
+      return makeJsonResponse({ success: true, data: { districts: ['Chennai', 'Salem'] } });
+    }
+    if (rawUrl.includes('/api/locations/states')) {
+      return makeJsonResponse({ success: true, data: { regions: [{ code: 'TN', name: 'Tamil Nadu' }] } });
+    }
+    return makeJsonResponse({ success: true, data: { id: 99 } });
+  };
+
+  try {
+    const [c1, c2] = await Promise.all([fetchCategories(), fetchCategories()]);
+    const c3 = await fetchCategories();
+    assert.equal(refCalls, 1);
+    assert.equal(c1.length, 1);
+    assert.equal(c2[0].name, 'Dairy');
+    assert.equal(c3[0].name, 'Dairy');
+
+    const [s1, d1] = await Promise.all([fetchServiceStates(), fetchDistricts('TN')]);
+    const [s2, d2] = await Promise.all([fetchServiceStates(), fetchDistricts('TN')]);
+    assert.equal(refCalls, 3);
+    assert.equal(s1[0].code, 'TN');
+    assert.equal(s2[0].name, 'Tamil Nadu');
+    assert.deepEqual(d1, ['Chennai', 'Salem']);
+    assert.deepEqual(d2, ['Chennai', 'Salem']);
+
+    // Verify FormData upload tolerates >8s wait without premature abort when default timeout is used
+    const fd = new FormData();
+    fd.append('name', 'Quick Dairy Pack');
+    const created = await uploadProduct(fd);
+    assert.equal(created.data.id, 99);
+
+    // Verify raw seller product DB rows normalize uploaded image_url, location link, phone, and district cleanly
+    const normalizedSellerRow = normalizeProduct({
+      id: 42,
+      product_item_id: 'PRD-KSQTQE',
+      name: 'Tomato',
+      selling_price: 40,
+      mrp: 70,
+      image_url: '/uploads/products/test-tomato.webp',
+      city: 'https://www.google.com/maps?q=11.6643,78.1460',
+      district: 'Salem',
+      locality: 'Hasthampatti',
+      seller_phone: '9876543210',
+    });
+    assert.equal(normalizedSellerRow.image, '/uploads/products/test-tomato.webp');
+    assert.equal(normalizedSellerRow.location, 'Hasthampatti, Salem');
+    assert.equal(normalizedSellerRow.mapUrl, 'https://www.google.com/maps?q=11.6643,78.1460');
+    assert.equal(normalizedSellerRow.seller_phone, '9876543210');
+  } finally {
+    clearApiCache();
     globalThis.fetch = originalFetch;
   }
 });

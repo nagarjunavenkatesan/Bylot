@@ -61,6 +61,9 @@ describe("Phase 2 — Google Authentication (Multi-Client Web & Android + Securi
     expect(cfgV1.status).toBe(200);
     expect(cfgV1.body.data).toEqual({ googleClientId: env.googleClientId });
     expect(JSON.stringify(cfgV1.body)).not.toMatch(/secret|password|android-test-client/i);
+
+    const loginPageRes = await request(app).get("/login");
+    expect(loginPageRes.headers["cross-origin-opener-policy"]).toBe("same-origin-allow-popups");
   });
 
   test("verifyGoogleIdToken accepts both approved Web and Android audiences with valid RS256 signature, issuer, and expiry", async () => {

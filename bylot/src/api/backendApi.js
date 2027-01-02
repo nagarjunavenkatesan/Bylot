@@ -181,6 +181,7 @@ export function getAccessToken() {
 }
 
 const DEFAULT_REQUEST_TIMEOUT_MS = Number(import.meta.env?.VITE_API_TIMEOUT_MS || 8000);
+const DEFAULT_UPLOAD_TIMEOUT_MS = Number(import.meta.env?.VITE_UPLOAD_TIMEOUT_MS || 45000);
 
 async function fetchWithTimeout(url, options = {}, timeoutMs = DEFAULT_REQUEST_TIMEOUT_MS) {
     const controller = new AbortController();
@@ -297,10 +298,13 @@ async function rawApiFetch(path, options = {}, isRetry = false) {
     const requestUrl = `${API_BASE_URL}${normalizedPath}`;
     const { timeoutMs, ...fetchOptions } = options;
 
+    const isFormData = typeof FormData !== 'undefined' && fetchOptions.body instanceof FormData;
+    const effectiveTimeoutMs = timeoutMs ?? (isFormData ? DEFAULT_UPLOAD_TIMEOUT_MS : DEFAULT_REQUEST_TIMEOUT_MS);
+
     const headers = {
         Accept: 'application/json',
         'X-Requested-With': 'bylot',
-        ...(fetchOptions.body instanceof FormData ? {} : { 'Content-Type': 'application/json' }),
+        ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
         ...fetchOptions.headers,
     };
 
@@ -312,7 +316,7 @@ async function rawApiFetch(path, options = {}, isRetry = false) {
         ...fetchOptions,
         credentials: 'include',
         headers,
-    }, timeoutMs || DEFAULT_REQUEST_TIMEOUT_MS);
+    }, effectiveTimeoutMs);
 
     // Handle 401 session expiry with single-flight automatic refresh token rotation & retry
     const isAuthEndpoint =
@@ -492,6 +496,23 @@ export function normalizeProduct(product) {
         || (product.id ? `PRD-${String(product.id).padStart(6, '0')}` : 'PRD-000000');
 
     const expiryInfo = calculateExpiryInfo(product.expiry_date, product.expiry);
+    const rawLocation = String(product.location || product.city || product.seller_address || product.address_line1 || '').trim();
+    const isMapUrl = /^https?:\/\/(www\.)?(google\.[^/]+\/maps|maps\.google\.|maps\.app\.goo\.gl|goo\.gl\/maps)/i.test(rawLocation);
+    const isSafeHttpUrl = /^https?:\/\//i.test(rawLocation);
+    const areaLabel = [product.locality, product.district, product.state].filter(Boolean).join(', ');
+    const latNum = product.seller_latitude != null ? Number(product.seller_latitude) : (product.latitude != null ? Number(product.latitude) : null);
+    const lngNum = product.seller_longitude != null ? Number(product.seller_longitude) : (product.longitude != null ? Number(product.longitude) : null);
+    const hasCoords = latNum != null && lngNum != null && !Number.isNaN(latNum) && !Number.isNaN(lngNum);
+    const mapUrl = isMapUrl
+        ? rawLocation
+        : (hasCoords
+            ? `https://www.google.com/maps?q=${latNum},${lngNum}`
+            : (!isSafeHttpUrl && (rawLocation || areaLabel)
+                ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(rawLocation || areaLabel)}`
+                : null));
+    const displayLocation = isMapUrl
+        ? (areaLabel || 'Shop location on Google Maps')
+        : (rawLocation || areaLabel || 'Available from Bylot seller');
 
     return {
         ...product,
@@ -506,12 +527,15 @@ export function normalizeProduct(product) {
         expiryBadgeClass: expiryInfo.badgeClass,
         isExpired: expiryInfo.isExpired,
         daysRemaining: expiryInfo.daysRemaining,
-        location: product.location ?? product.city ?? product.address_line1 ?? 'Available from Bylot seller',
+        location: displayLocation,
+        mapUrl,
         distance: product.distance != null ? Number(product.distance) : (product.distance_km != null ? Number(product.distance_km) : null),
         category: product.category ?? product.category_name ?? 'All',
         seller_id: product.seller_id || product.sellerId || 1,
         seller_user_id: product.seller_user_id || product.sellerUserId || null,
         seller_name: product.seller_name || product.business_name || 'Bylot Verified Seller',
+        seller_phone: product.seller_phone || product.contact_phone || product.phone || null,
+        seller_address: product.seller_address || product.address_line1 || null,
         description: product.description || 'Quality near-expiry product available at discounted rates.'
     };
 }
@@ -520,6 +544,7 @@ export function normalizeProduct(product) {
 const apiCache = new Map();
 const inFlightRequests = new Map();
 const CACHE_TTL_MS = 45 * 1000; // 45s TTL for snappy navigation
+const REFERENCE_CACHE_TTL_MS = 5 * 60 * 1000; // 5m TTL for static reference lists
 
 export function clearApiCache() {
     apiCache.clear();
@@ -538,10 +563,10 @@ function coalesceRequest(key, asyncFn) {
     return promise;
 }
 
-function getCached(key) {
+function getCached(key, ttlMs = CACHE_TTL_MS) {
     const entry = apiCache.get(key);
     if (!entry) return null;
-    if (Date.now() - entry.time > CACHE_TTL_MS) {
+    if (Date.now() - entry.time > ttlMs) {
         apiCache.delete(key);
         return null;
     }
@@ -687,6 +712,47 @@ export async function fetchProductById(id) {
     });
 }
 
+// ---------- reference metadata (cached 5m + coalesced) ----------
+export async function fetchCategories() {
+    const cacheKey = 'ref_categories';
+    const cached = getCached(cacheKey, REFERENCE_CACHE_TTL_MS);
+    if (cached) return cached;
+
+    return coalesceRequest(cacheKey, async () => {
+        const res = await apiRequest('/api/categories');
+        const rows = Array.isArray(res?.data) ? res.data : [];
+        if (rows.length > 0) setCached(cacheKey, rows);
+        return rows;
+    });
+}
+
+export async function fetchServiceStates() {
+    const cacheKey = 'ref_service_states';
+    const cached = getCached(cacheKey, REFERENCE_CACHE_TTL_MS);
+    if (cached) return cached;
+
+    return coalesceRequest(cacheKey, async () => {
+        const res = await apiRequest('/api/locations/states');
+        const regions = Array.isArray(res?.data?.regions) ? res.data.regions : [];
+        if (regions.length > 0) setCached(cacheKey, regions);
+        return regions;
+    });
+}
+
+export async function fetchDistricts(stateCode = 'TN') {
+    const key = String(stateCode || 'TN').trim();
+    const cacheKey = `ref_districts_${key}`;
+    const cached = getCached(cacheKey, REFERENCE_CACHE_TTL_MS);
+    if (cached) return cached;
+
+    return coalesceRequest(cacheKey, async () => {
+        const res = await apiRequest(`/api/locations/states/${encodeURIComponent(key)}/districts`);
+        const districts = Array.isArray(res?.data?.districts) ? res.data.districts : [];
+        if (districts.length > 0) setCached(cacheKey, districts);
+        return districts;
+    });
+}
+
 // ---------- admin ----------
 export async function adminDeleteProduct(id) {
     clearApiCache();
@@ -704,5 +770,6 @@ export async function uploadProduct(formData) {
     return apiRequest('/api/sellers/products', {
         method: 'POST',
         body: formData,
+        timeoutMs: DEFAULT_UPLOAD_TIMEOUT_MS,
     });
 }

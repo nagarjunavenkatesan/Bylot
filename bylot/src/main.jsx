@@ -4,6 +4,15 @@ import './index.css'
 import App from './App.jsx'
 import { AuthProvider } from './context/AuthContext';
 import GoogleProvider from './components/GoogleProvider';
+import { initPrivacySafeAnalytics } from './utils/analytics';
+
+initPrivacySafeAnalytics(import.meta.env.VITE_GA4_MEASUREMENT_ID);
+
+if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`).catch(() => {});
+  });
+}
 
 class ErrorBoundary extends Component {
   constructor(props) {

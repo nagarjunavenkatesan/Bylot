@@ -13,7 +13,7 @@ describe("Seller and Product Rule Tests", () => {
     await cleanTestData(testEmails, testProducts, [], testSellers);
   });
 
-  test("A new customer who posts a product is rejected (not an approved seller)", async () => {
+  test("An active signed-in customer can post a product directly without waiting for admin review", async () => {
     const customer = await createTestUser({ email: `plaincust_${Date.now()}@example.com`, role: "customer" });
     testEmails.push(customer.email);
     const token = signAccessToken(customer);
@@ -22,14 +22,16 @@ describe("Seller and Product Rule Tests", () => {
       .post("/api/sellers/products")
       .set("Authorization", `Bearer ${token}`)
       .send({
-        name: "Unauthorized Apple",
+        name: "Direct Listing Apple",
         categoryId: 1,
-        price: 50,
+        sellingPrice: 50,
         mrp: 100,
         stockQuantity: 10
       });
 
-    expect(res.status).toBe(403);
+    expect(res.status).toBe(201);
+    testProducts.push(res.body.data.id);
+    if (res.body.data.seller_id) testSellers.push(res.body.data.seller_id);
   });
 
   test("A rejected seller cannot re-approve themselves and cannot create products", async () => {
@@ -219,7 +221,7 @@ describe("Seller and Product Rule Tests", () => {
     expect(uploadRes.body.message).toMatch(/upload quota exceeded/i);
   });
 
-  test("User with role='seller' and no seller profile is NOT auto-approved and gets 403", async () => {
+  test("User with role='seller' and no seller profile auto-activates on direct product listing", async () => {
     const bareSeller = await createTestUser({ email: `nosellerrow_${Date.now()}@example.com`, role: "seller" });
     testEmails.push(bareSeller.email);
     const token = signAccessToken(bareSeller);
@@ -228,58 +230,50 @@ describe("Seller and Product Rule Tests", () => {
       .post("/api/sellers/products")
       .set("Authorization", `Bearer ${token}`)
       .send({
-        name: "Unauthorized Unapplied Seller Item",
+        name: "Direct Seller Profile Item",
         categoryId: 1,
         sellingPrice: 50,
         mrp: 100,
         stockQuantity: 5
       });
 
-    expect(res.status).toBe(403);
-    const [sellerRows] = await pool.execute("SELECT id FROM sellers WHERE user_id = ?", [bareSeller.id]);
-    expect(sellerRows.length).toBe(0);
+    expect(res.status).toBe(201);
+    testProducts.push(res.body.data.id);
+    if (res.body.data.seller_id) testSellers.push(res.body.data.seller_id);
+    const [sellerRows] = await pool.execute("SELECT approval_status, status FROM sellers WHERE user_id = ?", [bareSeller.id]);
+    expect(sellerRows.length).toBe(1);
+    expect(sellerRows[0].approval_status).toBe("approved");
+    expect(sellerRows[0].status).toBe("active");
   });
 
-  test("Pending seller receives 403 until admin approves seller application", async () => {
+  test("Seller profile creation and legacy pending sellers auto-activate for direct listing", async () => {
     const applicant = await createTestUser({ email: `pendingseller_${Date.now()}@example.com`, role: "customer" });
     testEmails.push(applicant.email);
     const applicantToken = signAccessToken(applicant);
 
-    // Apply for seller profile
+    // Profile activates immediately without review gate
     const applyRes = await request(app)
       .post("/api/sellers/profile")
       .set("Authorization", `Bearer ${applicantToken}`)
       .send({
-        businessName: "Pending Verification Store",
+        businessName: "Direct Verification Store",
         businessType: "mixed"
       });
     expect(applyRes.status).toBe(201);
     const sellerId = applyRes.body.data.id;
     testSellers.push(sellerId);
-    expect(applyRes.body.data.approval_status).toBe("pending");
+    expect(applyRes.body.data.approval_status).toBe("approved");
+    expect(applyRes.body.data.status).toBe("active");
 
-    // Re-issue token reflecting updated role='seller'
+    // Legacy pending row in DB also auto-activates on listing
+    await pool.execute("UPDATE sellers SET approval_status = 'pending', status = 'inactive' WHERE id = ?", [sellerId]);
+
     const sellerToken = signAccessToken({ id: applicant.id, email: applicant.email, role: "seller" });
-    const blockedRes = await request(app)
-      .post("/api/sellers/products")
-      .set("Authorization", `Bearer ${sellerToken}`)
-      .send({
-        name: "Blocked Pending Item",
-        categoryId: 1,
-        sellingPrice: 30,
-        mrp: 60,
-        stockQuantity: 4
-      });
-    expect(blockedRes.status).toBe(403);
-
-    // Approve via admin role in DB / approve action
-    await pool.execute("UPDATE sellers SET approval_status = 'approved', status = 'active' WHERE id = ?", [sellerId]);
-
     const allowedRes = await request(app)
       .post("/api/sellers/products")
       .set("Authorization", `Bearer ${sellerToken}`)
       .send({
-        name: "Approved Seller Item",
+        name: "Direct Listed Legacy Pending Item",
         categoryId: 1,
         sellingPrice: 30,
         mrp: 60,
@@ -309,6 +303,19 @@ describe("Seller and Product Rule Tests", () => {
       });
     expect(badRes.status).toBe(400);
 
+    const elevenDigitRes = await request(app)
+      .post("/api/sellers/products")
+      .set("Authorization", `Bearer ${token}`)
+      .send({
+        name: "Invalid 11-Digit Phone Milk",
+        categoryId: 1,
+        sellingPrice: 30,
+        mrp: 50,
+        stockQuantity: 2,
+        phone: "87964112688"
+      });
+    expect(elevenDigitRes.status).toBe(400);
+
     const okRes = await request(app)
       .post("/api/sellers/products")
       .set("Authorization", `Bearer ${token}`)
@@ -318,10 +325,16 @@ describe("Seller and Product Rule Tests", () => {
         sellingPrice: 25,
         mrp: 40,
         stockQuantity: 3,
-        phone: "+91 98765 43210"
+        phone: "+91 98765 43210",
+        location: "https://www.google.com/maps?q=11.6643,78.1460",
+        district: "Salem"
       });
     expect(okRes.status).toBe(201);
     testProducts.push(okRes.body.data.id);
+    expect(okRes.body.data.city).toBe("https://www.google.com/maps?q=11.6643,78.1460");
+    expect(okRes.body.data.seller_phone).toBe("+91 98765 43210");
+    expect(Number(okRes.body.data.seller_latitude)).toBeCloseTo(11.6643, 3);
+    expect(Number(okRes.body.data.seller_longitude)).toBeCloseTo(78.146, 3);
 
     const [[updatedUser]] = await pool.execute("SELECT phone FROM users WHERE id = ?", [user.id]);
     const [[updatedSeller]] = await pool.execute("SELECT contact_phone FROM sellers WHERE id = ?", [seller.id]);

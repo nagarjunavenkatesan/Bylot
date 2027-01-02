@@ -6,7 +6,7 @@ import ProductCard from '../components/ProductCard';
 import Pagination from '../components/Pagination';
 import Loader from '../components/Loader';
 import { fetchProductsPage } from '../api/backendApi';
-import { locationSEO, slugToTitle, itemListSEO } from '../utils/seo';
+import { locationSEO, slugToTitle, itemListSEO, TAMIL_NADU_CITIES } from '../utils/seo';
 import NotFound from './NotFound';
 import '../styles/Browse.css';
 
@@ -31,6 +31,7 @@ const Location = () => {
     const categoryName = category ? slugToTitle(category) : '';
 
     const [products, setProducts] = useState([]);
+    const [paginationMeta, setPaginationMeta] = useState({ page: 1, totalPages: 1, total: 0, hasMore: false, approximate: false });
     const [currentPage, setCurrentPage] = useState(1);
     const [pageSize, setPageSize] = useState(12);
     const [loading, setLoading] = useState(true);
@@ -40,15 +41,15 @@ const Location = () => {
         setLoading(true);
         setFetchError(null);
         try {
-            const result = await fetchProductsPage({ page: 1, limit: 50 });
-            const allProducts = Array.isArray(result?.items) ? result.items : [];
-            const filtered = allProducts.filter(p => {
-                if (!p) return false;
-                const locMatch = !p.location || p.location.toLowerCase().includes(citySlug) || citySlug.includes((p.location || '').toLowerCase());
-                const catMatch = !categoryName || (p.category && p.category.toLowerCase() === categoryName.toLowerCase());
-                return locMatch && catMatch;
+            const result = await fetchProductsPage({
+                page: currentPage,
+                limit: pageSize,
+                city: citySlug,
+                ...(category ? { category: category.toLowerCase() } : {}),
             });
-            setProducts(filtered);
+            const items = Array.isArray(result?.items) ? result.items : [];
+            setProducts(items);
+            setPaginationMeta(result?.meta || { page: currentPage, totalPages: 1, total: items.length, hasMore: false, approximate: false });
         } catch (err) {
             console.error('Error fetching location products:', err);
             setFetchError(err.message || 'Unable to load location deals.');
@@ -56,17 +57,24 @@ const Location = () => {
         } finally {
             setLoading(false);
         }
-    }, [citySlug, categoryName]);
+    }, [citySlug, category, currentPage, pageSize]);
 
     useEffect(() => {
         setCurrentPage(1);
+    }, [citySlug, category]);
+
+    useEffect(() => {
         loadLocationProducts();
     }, [loadLocationProducts]);
 
-    const totalPages = Math.max(1, Math.ceil(products.length / pageSize));
-    const pagedProducts = products.slice((currentPage - 1) * pageSize, currentPage * pageSize);
+    const totalPages = Math.max(1, Number(paginationMeta.totalPages) || 1);
+    const pagedProducts = products;
 
     const seoProps = locationSEO(cityName, citySlug, categoryName);
+    if (category && !loading && !fetchError && products.length === 0) {
+        seoProps.noindex = true;
+        seoProps.robots = 'noindex, follow';
+    }
 
     if (!isValidCity) {
         return <NotFound />;
@@ -104,7 +112,7 @@ const Location = () => {
                         {categoryName ? `${categoryName} in ${cityName}` : `Near-Expiry & Discount Stores in ${cityName}`}
                     </h1>
                     <p style={{ color: 'var(--text-muted)', fontSize: '1.05rem', maxWidth: '800px', lineHeight: '1.6' }}>
-                        Browse hyperlocal deals, near-expiry food items, bakery surplus, and discounted provisions from verified local vendors in {cityName}.
+                        Browse local deals, near-expiry groceries, milk, bakery surplus, and everyday discounts from sellers in {cityName}.
                     </p>
                 </header>
 
@@ -129,10 +137,12 @@ const Location = () => {
                             ))}
                         </div>
                         <Pagination
-                            page={currentPage}
+                            page={paginationMeta.page || currentPage}
                             totalPages={totalPages}
-                            totalItems={products.length}
+                            totalItems={Math.max(products.length, Number(paginationMeta.total) || 0)}
                             pageSize={pageSize}
+                            hasMore={Boolean(paginationMeta.hasMore)}
+                            approximate={Boolean(paginationMeta.approximate)}
                             onPageChange={(nextPage) => {
                                 setCurrentPage(nextPage);
                                 window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -154,6 +164,28 @@ const Location = () => {
                         </div>
                     </div>
                 )}
+
+                <section className="card" style={{ padding: '1.5rem', marginTop: '2rem', borderRadius: '12px' }} aria-label={`${cityName} marketplace overview`}>
+                    <h2 style={{ fontSize: '1.2rem', color: 'var(--primary)', marginBottom: '0.5rem' }}>
+                        Near-Expiry &amp; Surplus Store Deals in {cityName}, Tamil Nadu
+                    </h2>
+                    <p style={{ color: 'var(--text-main)', lineHeight: '1.62', fontSize: '0.94rem', marginBottom: '0.75rem' }}>
+                        Shoppers in {cityName} ({TAMIL_NADU_CITIES.find(c => c.slug === citySlug)?.areaHint || `${cityName} local neighborhoods`}) can save 30% to 70% off MRP on groceries, dairy, fresh fruits, vegetables, bakery surplus, and untouched food directly from nearby shops without delivery markups.
+                    </p>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.45rem', marginBottom: '0.65rem' }}>
+                        <Link to={`/location/${citySlug}/dairy`} style={{ padding: '0.28rem 0.65rem', borderRadius: '999px', background: 'var(--primary-soft)', color: 'var(--primary)', fontWeight: 700, fontSize: '0.78rem', textDecoration: 'none' }}>{cityName} Dairy</Link>
+                        <Link to={`/location/${citySlug}/bakery`} style={{ padding: '0.28rem 0.65rem', borderRadius: '999px', background: 'var(--primary-soft)', color: 'var(--primary)', fontWeight: 700, fontSize: '0.78rem', textDecoration: 'none' }}>{cityName} Bakery</Link>
+                        <Link to={`/location/${citySlug}/vegetables`} style={{ padding: '0.28rem 0.65rem', borderRadius: '999px', background: 'var(--primary-soft)', color: 'var(--primary)', fontWeight: 700, fontSize: '0.78rem', textDecoration: 'none' }}>{cityName} Vegetables</Link>
+                        <Link to={`/location/${citySlug}/untouched-food`} style={{ padding: '0.28rem 0.65rem', borderRadius: '999px', background: 'var(--primary-soft)', color: 'var(--primary)', fontWeight: 700, fontSize: '0.78rem', textDecoration: 'none' }}>{cityName} Untouched Food</Link>
+                    </div>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.45rem' }}>
+                        {TAMIL_NADU_CITIES.filter(c => c.slug !== citySlug).slice(0, 6).map(other => (
+                            <Link key={other.slug} to={`/location/${other.slug}`} style={{ fontSize: '0.8rem', color: 'var(--text-muted)', textDecoration: 'underline' }}>
+                                {other.name}
+                            </Link>
+                        ))}
+                    </div>
+                </section>
             </div>
         </PageTransition>
     );

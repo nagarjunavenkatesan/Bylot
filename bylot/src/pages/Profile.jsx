@@ -5,7 +5,8 @@ import PageTransition from '../components/PageTransition';
 import SEOHead from '../components/SEOHead';
 import { pageSEO } from '../utils/seo';
 import { useAuth } from '../context/AuthContext';
-import { deleteProduct, fetchProducts, apiRequest } from '../api/backendApi';
+import { useDialog } from '../context/DialogContext';
+import { deleteProduct, fetchProducts, apiRequest, normalizeProduct } from '../api/backendApi';
 
 const profileSEO = pageSEO({
     title: 'My Profile & Account',
@@ -18,6 +19,7 @@ const profileSEO = pageSEO({
 const Profile = () => {
     const navigate = useNavigate();
     const { user, logout, loading: authLoading } = useAuth();
+    const { showAlert } = useDialog();
     const [myItems, setMyItems] = useState([]);
     const [loadingItems, setLoadingItems] = useState(true);
 
@@ -32,7 +34,7 @@ const Profile = () => {
                 const sellerProductsRes = await apiRequest('/api/sellers/products');
                 const products = sellerProductsRes?.data || sellerProductsRes;
                 if (Array.isArray(products)) {
-                    setMyItems(products);
+                    setMyItems(products.map(normalizeProduct).filter(Boolean));
                     return;
                 }
             } catch {
@@ -71,10 +73,10 @@ const Profile = () => {
         try {
             await deleteProduct(id);
             setMyItems(prev => prev.filter(item => item.id !== id));
-            alert('Item deleted successfully.');
+            await showAlert('Item deleted successfully.', { title: 'Item Deleted', variant: 'success' });
         } catch (error) {
             console.error('Error deleting item:', error);
-            alert(`Error deleting item: ${error.message}`);
+            await showAlert(`Error deleting item: ${error.message}`, { title: 'Could Not Delete Item', variant: 'danger' });
         }
     };
 

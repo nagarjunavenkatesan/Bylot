@@ -38,6 +38,8 @@ const productList = [
   query("page").optional().isInt({ min: 1 }),
   query("limit").optional().isInt({ min: 1, max: 50 }),
   query("categoryId").optional().isInt({ min: 1 }),
+  query("category").optional().isString().trim().isLength({ max: 60 }),
+  query("city").optional().isString().trim().isLength({ max: 60 }),
   query("sellerId").optional().isInt({ min: 1 }),
   query("minPrice").optional().isFloat({ min: 0 }),
   query("maxPrice").optional().isFloat({ min: 0 }),

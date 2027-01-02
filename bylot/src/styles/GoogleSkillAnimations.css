@@ -1,19 +1,19 @@
 /* Bylot Unique Skill System & Micro Animations */
 
 :root {
-  /* Bylot Signature Brand Tokens */
-  --bylot-indigo: #4F46E5;
-  --bylot-pink: #EC4899;
-  --bylot-emerald: #10B981;
+  /* Bylot Artisan Signature Tokens */
+  --bylot-indigo: #0F766E;
+  --bylot-pink: #D97706;
+  --bylot-emerald: #059669;
   --bylot-amber: #F59E0B;
-  --bylot-purple: #8B5CF6;
+  --bylot-purple: #14B8A6;
 
-  --bylot-gradient-multi: linear-gradient(135deg, #4F46E5 0%, #EC4899 50%, #10B981 100%);
-  --bylot-gradient-glow: linear-gradient(90deg, #4F46E5, #8B5CF6, #EC4899, #10B981, #4F46E5);
-  --bylot-gradient-mesh: radial-gradient(at 0% 0%, rgba(79, 70, 229, 0.22) 0px, transparent 50%),
-                         radial-gradient(at 100% 0%, rgba(236, 72, 153, 0.18) 0px, transparent 50%),
-                         radial-gradient(at 100% 100%, rgba(16, 185, 129, 0.22) 0px, transparent 50%),
-                         radial-gradient(at 0% 100%, rgba(245, 158, 11, 0.18) 0px, transparent 50%);
+  --bylot-gradient-multi: linear-gradient(135deg, #0F766E 0%, #D97706 55%, #059669 100%);
+  --bylot-gradient-glow: linear-gradient(90deg, #0F766E, #14B8A6, #D97706, #059669, #0F766E);
+  --bylot-gradient-mesh: radial-gradient(at 0% 0%, rgba(15, 118, 110, 0.14) 0px, transparent 50%),
+                         radial-gradient(at 100% 0%, rgba(217, 119, 6, 0.12) 0px, transparent 50%),
+                         radial-gradient(at 100% 100%, rgba(5, 150, 105, 0.14) 0px, transparent 50%),
+                         radial-gradient(at 0% 100%, rgba(245, 158, 11, 0.12) 0px, transparent 50%);
 }
 
 /* Animated Flowing Mesh Background */
@@ -106,7 +106,7 @@
   transform: translate(-50%, -50%);
   width: 600px;
   height: 600px;
-  border: 1.5px dashed rgba(79, 70, 229, 0.25);
+  border: 1.5px dashed rgba(15, 118, 110, 0.22);
   border-radius: 50%;
   animation: spinOrbit 35s linear infinite;
 }
@@ -116,87 +116,57 @@
   to { transform: translate(-50%, -50%) rotate(360deg); }
 }
 
-/* Holographic 3D Skill Badge Card */
+/* Refined Product & Feature Card Surface */
 .google-skill-card {
   position: relative;
   background: var(--bg-surface);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
-  border: 1px solid rgba(255, 255, 255, 0.25);
-  border-radius: 24px;
-  padding: 1.75rem;
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 1.25rem;
   overflow: hidden;
-  transition: transform 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275), box-shadow 0.4s ease, border-color 0.4s ease;
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.06);
-}
-
-.google-skill-card::before {
-  content: '';
-  position: absolute;
-  inset: -100%;
-  background: linear-gradient(
-    115deg,
-    transparent 0%,
-    rgba(255, 255, 255, 0.05) 40%,
-    rgba(255, 255, 255, 0.45) 50%,
-    rgba(255, 255, 255, 0.05) 60%,
-    transparent 100%
-  );
-  transform: translateX(-100%) rotate(25deg);
-  transition: transform 0.8s ease-in-out;
-  pointer-events: none;
-  z-index: 3;
-}
-
-.google-skill-card:hover::before {
-  transform: translateX(100%) rotate(25deg);
+  transition: transform 0.22s ease, box-shadow 0.22s ease, border-color 0.22s ease;
+  box-shadow: var(--shadow-sm);
 }
 
 .google-skill-card:hover {
-  transform: translateY(-8px) scale(1.02);
-  box-shadow: 0 20px 40px rgba(79, 70, 229, 0.18), 0 0 25px rgba(236, 72, 153, 0.12);
-  border-color: rgba(79, 70, 229, 0.4);
+  transform: translateY(-2px);
+  box-shadow: 0 14px 28px -12px rgba(15, 118, 110, 0.22);
+  border-color: var(--primary-border);
 }
 
-/* Glowing Border Accent Bar */
+/* Subtle Brand Accent Bar */
 .google-card-accent-bar {
   position: absolute;
   top: 0;
   left: 0;
   right: 0;
-  height: 4px;
-  background: var(--bylot-gradient-multi);
-  background-size: 300% 300%;
-  animation: gradientFlow 4s ease infinite;
-}
-
-@keyframes gradientFlow {
-  0% { background-position: 0% 50%; }
-  50% { background-position: 100% 50%; }
-  100% { background-position: 0% 50%; }
+  height: 3px;
+  background: linear-gradient(90deg, var(--primary), var(--secondary));
 }
 
 /* Badge Icon Wrapper with Pulse Ring */
 .google-badge-icon-wrapper {
   position: relative;
-  width: 72px;
-  height: 72px;
-  border-radius: 20px;
+  width: 64px;
+  height: 64px;
+  border-radius: 18px;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 2.2rem;
-  margin-bottom: 1.25rem;
+  font-size: 2rem;
+  margin-bottom: 1rem;
   background: var(--bg-solid);
-  box-shadow: inset 0 0 12px rgba(79, 70, 229, 0.1), 0 8px 20px rgba(0,0,0,0.08);
+  box-shadow: var(--shadow-sm);
 }
 
 .google-badge-pulse-ring {
   position: absolute;
   inset: -6px;
-  border-radius: 24px;
-  border: 2px solid var(--bylot-indigo);
-  opacity: 0.6;
+  border-radius: 22px;
+  border: 2px solid var(--primary);
+  opacity: 0.5;
   animation: badgePulse 2s ease-out infinite;
 }
 
@@ -216,48 +186,48 @@
   font-weight: 700;
   letter-spacing: 0.03em;
   text-transform: uppercase;
-  background: rgba(79, 70, 229, 0.1);
-  color: var(--bylot-indigo);
-  border: 1px solid rgba(79, 70, 229, 0.25);
-  transition: all 0.3s ease;
+  background: var(--primary-soft);
+  color: var(--primary);
+  border: 1px solid var(--primary-border);
+  transition: all 0.25s ease;
 }
 
 body.dark-mode .google-skill-chip {
-  background: rgba(129, 140, 248, 0.2);
-  color: #a5b4fc;
+  background: rgba(45, 212, 191, 0.16);
+  color: var(--primary-light);
 }
 
 .google-skill-chip.green {
-  background: rgba(16, 185, 129, 0.1);
-  color: #059669;
-  border-color: rgba(16, 185, 129, 0.25);
+  background: rgba(5, 150, 105, 0.11);
+  color: #047857;
+  border-color: rgba(5, 150, 105, 0.26);
 }
 
 body.dark-mode .google-skill-chip.green {
-  background: rgba(16, 185, 129, 0.2);
+  background: rgba(52, 211, 153, 0.16);
   color: #6ee7b7;
 }
 
 .google-skill-chip.yellow {
-  background: rgba(245, 158, 11, 0.15);
-  color: #d97706;
-  border-color: rgba(245, 158, 11, 0.3);
+  background: rgba(217, 119, 6, 0.14);
+  color: #b45309;
+  border-color: rgba(217, 119, 6, 0.3);
 }
 
 body.dark-mode .google-skill-chip.yellow {
-  background: rgba(245, 158, 11, 0.25);
+  background: rgba(245, 158, 11, 0.22);
   color: #fcd34d;
 }
 
 .google-skill-chip.red {
-  background: rgba(236, 72, 153, 0.1);
-  color: #db2777;
-  border-color: rgba(236, 72, 153, 0.25);
+  background: rgba(190, 24, 93, 0.12);
+  color: #be185d;
+  border-color: rgba(190, 24, 93, 0.25);
 }
 
 body.dark-mode .google-skill-chip.red {
-  background: rgba(236, 72, 153, 0.2);
-  color: #f472b6;
+  background: rgba(251, 113, 133, 0.18);
+  color: #fda4af;
 }
 
 /* Animated Progress Bar */
@@ -283,15 +253,15 @@ body.dark-mode .google-skill-chip.red {
 /* Bylot Glow Action Button */
 .bylot-btn-glow, .google-btn-glow {
   position: relative;
-  background: var(--bylot-gradient-multi);
-  background-size: 300% 300%;
+  background: var(--gradient-primary);
+  background-size: 200% 200%;
   color: white !important;
   border: none;
   font-weight: 700;
   border-radius: 999px;
-  padding: 0.85rem 2rem;
-  box-shadow: 0 6px 20px rgba(79, 70, 229, 0.35);
-  transition: all 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
+  padding: 0.8rem 1.85rem;
+  box-shadow: 0 6px 20px rgba(15, 118, 110, 0.3);
+  transition: all 0.25s cubic-bezier(0.2, 0.8, 0.2, 1);
   overflow: hidden;
   cursor: pointer;
   display: inline-flex;
@@ -300,21 +270,20 @@ body.dark-mode .google-skill-chip.red {
 }
 
 .bylot-btn-glow:hover, .google-btn-glow:hover {
-  transform: translateY(-3px) scale(1.02);
-  box-shadow: 0 12px 30px rgba(79, 70, 229, 0.45), 0 0 20px rgba(236, 72, 153, 0.4);
-  animation: gradientFlow 2s ease infinite;
+  transform: translateY(-2px);
+  box-shadow: 0 10px 26px rgba(15, 118, 110, 0.4), 0 0 16px rgba(217, 119, 6, 0.25);
 }
 
 .bylot-btn-glow:active, .google-btn-glow:active {
-  transform: translateY(-1px) scale(0.99);
+  transform: translateY(0);
 }
 
 /* Title Typography */
 .bylot-skill-title, .google-skill-title {
-  font-size: 2.75rem;
+  font-size: 2.5rem;
   font-weight: 800;
   letter-spacing: -0.03em;
-  background: linear-gradient(135deg, var(--text-main) 0%, var(--bylot-indigo) 60%, var(--bylot-pink) 100%);
+  background: var(--gradient-primary);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
@@ -338,16 +307,16 @@ body.dark-mode .google-skill-chip.red {
 
 .google-unlock-card {
   background: var(--bg-solid);
-  border: 2px solid var(--bylot-indigo);
-  border-radius: 28px;
-  padding: 2.5rem;
+  border: 2px solid var(--primary);
+  border-radius: 24px;
+  padding: 2.25rem;
   max-width: 480px;
   width: 100%;
   text-align: center;
   position: relative;
   overflow: hidden;
-  box-shadow: 0 25px 60px rgba(0,0,0,0.4), 0 0 40px rgba(79, 70, 229, 0.3);
-  animation: modalPopIn 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+  box-shadow: 0 25px 60px rgba(0, 0, 0, 0.4), 0 0 36px rgba(15, 118, 110, 0.25);
+  animation: modalPopIn 0.45s cubic-bezier(0.175, 0.885, 0.32, 1.275);
 }
 
 @keyframes modalPopIn {

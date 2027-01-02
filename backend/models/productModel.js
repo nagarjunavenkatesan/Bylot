@@ -10,6 +10,8 @@ const productListSelect = `
   c.name AS category_name,
   s.user_id AS seller_user_id,
   s.business_name AS seller_name,
+  s.contact_phone AS seller_phone,
+  s.address_line1 AS seller_address,
   s.latitude AS seller_latitude,
   s.longitude AS seller_longitude
 `;
@@ -24,6 +26,8 @@ const productDetailSelect = `
   c.name AS category_name,
   s.user_id AS seller_user_id,
   s.business_name AS seller_name,
+  s.contact_phone AS seller_phone,
+  s.address_line1 AS seller_address,
   s.latitude AS seller_latitude,
   s.longitude AS seller_longitude
 `;

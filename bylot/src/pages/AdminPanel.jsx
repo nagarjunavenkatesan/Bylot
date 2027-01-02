@@ -12,6 +12,7 @@ import AdminContactMessagesTab from '../components/AdminContactMessagesTab';
 import { apiRequest, normalizeProduct, resolveImageUrl, setAccessToken } from '../api/backendApi';
 import { formatCardExpiry } from '../utils/expiry';
 import { useAuth } from '../context/AuthContext';
+import { useDialog } from '../context/DialogContext';
 import '../styles/AdminPanel.css';
 
 const adminSEO = pageSEO({
@@ -52,6 +53,7 @@ async function adminRequest(path, options = {}) {
 // ─── Main Component ────────────────────────────────────────────────────────
 const AdminPanel = () => {
     const { user, login, logout } = useAuth();
+    const { showConfirm } = useDialog();
 
     const [email, setEmail]           = useState('');
     const [password, setPassword]     = useState('');
@@ -413,8 +415,13 @@ const AdminPanel = () => {
                                             }, 'Product status updated.')}>
                                                 {productStatuses.map(s => <option key={s} value={s}>{s}</option>)}
                                             </select>
-                                            <button type="button" className="admin-mini-btn reject" onClick={() => {
-                                                if (window.confirm(`Are you sure you want to delete "${productIdResult.name}"?`)) {
+                                            <button type="button" className="admin-mini-btn reject" onClick={async () => {
+                                                const ok = await showConfirm(`Are you sure you want to delete "${productIdResult.name}"?`, {
+                                                    title: 'Delete Product',
+                                                    variant: 'danger',
+                                                    confirmText: 'Delete',
+                                                });
+                                                if (ok) {
                                                     runAction(async () => {
                                                         await adminRequest(`/api/admin/products/${productIdResult.id}`, { method: 'DELETE' });
                                                         setProductIdResult(null);
@@ -444,8 +451,13 @@ const AdminPanel = () => {
                                             {productStatuses.map(s => <option key={s} value={s}>{s}</option>)}
                                         </select>
                                         <button type="button" className="admin-icon-btn danger" aria-label={`Delete ${item.name}`} title="Delete Product"
-                                            onClick={() => {
-                                                if (window.confirm(`Delete product "${item.name}"?`)) {
+                                            onClick={async () => {
+                                                const ok = await showConfirm(`Delete product "${item.name}"?`, {
+                                                    title: 'Delete Product',
+                                                    variant: 'danger',
+                                                    confirmText: 'Delete',
+                                                });
+                                                if (ok) {
                                                     runAction(() => adminRequest(`/api/admin/products/${item.id}`, { method: 'DELETE' }), 'Product deleted successfully.');
                                                 }
                                             }}>

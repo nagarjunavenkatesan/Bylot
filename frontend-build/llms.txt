@@ -1,0 +1,49 @@
+# Bylot — Tamil Nadu's Hyperlocal Near-Expiry & Surplus Marketplace
+
+> Official website: https://bylot.in
+> Founder: Nagarjuna B V
+> Region served: Tamil Nadu, India (1-35 km hyperlocal GPS discovery)
+> Support email: nagarjunavenkatesan@gmail.com
+
+## What Is Bylot?
+Bylot is a hyperlocal digital marketplace connecting neighborhood grocery stores, bakeries, dairies, farms, and food businesses in Tamil Nadu with nearby shoppers. Sellers list fresh surplus, corporate clearance, untouched food, and near-expiry products at 30% to 70% below MRP, helping households save money and shops recover margin instead of wasting edible goods.
+
+## Core Marketplace Model
+- Direct buyer-to-seller coordination: Buyers discover live discounted listings by GPS radius (1-35 km), category, or Tamil Nadu city and coordinate pickup or direct purchase with the verified seller.
+- No mandatory online payment gateway or middleman delivery surcharge added by Bylot.
+- Transparent product tracking: Every listing includes a unique Item ID (for example `PRD-...`), clear MRP vs. discounted selling price, explicit expiry/best-before status badge (`Fresh`, `Near Expiry`, `Expired`), stock quantity, and built-in fraud reporting.
+- Strictly legal consumables only: Sellers are responsible for product quality, freshness, and accurate expiry disclosures.
+
+## Active Tamil Nadu Service Locations
+- Chennai: https://bylot.in/location/chennai
+- Coimbatore: https://bylot.in/location/coimbatore
+- Madurai: https://bylot.in/location/madurai
+- Trichy (Tiruchirappalli): https://bylot.in/location/trichy
+- Salem: https://bylot.in/location/salem
+- Tirunelveli: https://bylot.in/location/tirunelveli
+- Erode: https://bylot.in/location/erode
+- Vellore: https://bylot.in/location/vellore
+- Thanjavur: https://bylot.in/location/thanjavur
+- Thoothukudi: https://bylot.in/location/thoothukudi
+
+## Product Categories
+- Daily Essentials: https://bylot.in/category/daily-essentials
+- Near Expiry Deals: https://bylot.in/category/near-expiry
+- Discount Products: https://bylot.in/category/discount-products
+- Dairy Products: https://bylot.in/category/dairy
+- Fresh Vegetables: https://bylot.in/category/vegetables
+- Fresh Fruits: https://bylot.in/category/fruits
+- Bakery & Snacks: https://bylot.in/category/bakery
+- Untouched Food: https://bylot.in/category/untouched-food
+- Corporate Clearance: https://bylot.in/category/corporate-clearance
+
+## Key Informational Pages
+- Home & Live Deals: https://bylot.in/
+- Browse Marketplace: https://bylot.in/browse
+- About Bylot: https://bylot.in/about
+- Frequently Asked Questions (FAQ): https://bylot.in/faq
+- Contact Us: https://bylot.in/contact
+- Feedback & Bug Reports: https://bylot.in/feedback
+- Terms & Conditions: https://bylot.in/terms
+- Privacy Policy: https://bylot.in/privacy
+- XML Sitemap Index: https://bylot.in/sitemap.xml

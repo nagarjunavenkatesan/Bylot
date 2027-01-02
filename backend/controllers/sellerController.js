@@ -51,10 +51,48 @@ async function requireApprovedSeller(user) {
   }
   const seller = await findSellerByUserId(user.id);
   if (!seller) {
-    throw new AppError("Seller profile not found. Please submit a seller application and await approval.", 403);
+    // Direct listing: automatically provision an active seller profile on first listing/upload
+    const businessName = `${user.name || "Bylot"} Store`;
+    const [ins] = await pool.execute(
+      `INSERT INTO sellers (user_id, business_name, business_type, contact_email, contact_phone, approval_status, status, country)
+       VALUES (?, ?, 'mixed', ?, ?, 'approved', 'active', 'India')`,
+      [user.id, businessName, user.email || null, user.phone || null]
+    );
+    if (user.role === "customer") {
+      await pool.execute("UPDATE users SET role = 'seller' WHERE id = ? AND role = 'customer'", [user.id]);
+    }
+    return {
+      id: ins.insertId,
+      user_id: user.id,
+      business_name: businessName,
+      contact_phone: user.phone || null,
+      approval_status: "approved",
+      status: "active"
+    };
+  }
+  if (seller.approval_status === "rejected") {
+    throw new AppError("Your seller account was rejected and cannot publish listings", 403);
+  }
+  if (seller.approval_status === "pending") {
+    // Auto-activate legacy pending profiles for direct listing
+    await pool.execute(
+      "UPDATE sellers SET approval_status = 'approved', status = 'active' WHERE id = ?",
+      [seller.id]
+    );
+    if (user.role === "customer") {
+      await pool.execute("UPDATE users SET role = 'seller' WHERE id = ? AND role = 'customer'", [user.id]);
+    }
+    return {
+      ...seller,
+      approval_status: "approved",
+      status: "active"
+    };
   }
   if (seller.approval_status !== "approved" || seller.status !== "active") {
-    throw new AppError("Your seller account is pending approval or inactive", 403);
+    throw new AppError("Your seller account is inactive", 403);
+  }
+  if (user.role === "customer") {
+    await pool.execute("UPDATE users SET role = 'seller' WHERE id = ? AND role = 'customer'", [user.id]);
   }
   return seller;
 }
@@ -134,9 +172,12 @@ async function generateProductItemId() {
 
 const addProduct = asyncHandler(async (req, res) => {
   try {
-    const seller = req.user.role === "admin"
-      ? await ensureAdminSellerProfile(req.user)
-      : await requireApprovedSeller(req.user);
+    const [seller, productItemId] = await Promise.all([
+      req.user.role === "admin"
+        ? ensureAdminSellerProfile(req.user)
+        : requireApprovedSeller(req.user),
+      generateProductItemId()
+    ]);
 
   const body = req.body;
   const name = body.name ? String(body.name).trim() : '';
@@ -148,13 +189,15 @@ const addProduct = asyncHandler(async (req, res) => {
   if (body.phone !== undefined && body.phone !== null && String(body.phone).trim() !== "") {
     const cleanPhone = String(body.phone).trim();
     const phoneDigits = cleanPhone.replace(/\D/g, "");
-    if (cleanPhone.length > 30 || phoneDigits.length < 7) {
-      throw new AppError("Please provide a valid phone number", 400);
+    const localDigits = (phoneDigits.length === 12 && phoneDigits.startsWith("91"))
+      ? phoneDigits.slice(2)
+      : phoneDigits;
+    if (cleanPhone.length > 30 || localDigits.length !== 10) {
+      throw new AppError("Phone number must be 10 digits", 400);
     }
     submittedPhone = cleanPhone;
   }
 
-  const categoryId = await resolveCategoryId(body.categoryId, body.category);
   const sellingPrice = Number(body.sellingPrice ?? body.price ?? 0);
   const mrp = Number(body.mrp ?? body.originalPrice ?? sellingPrice);
 
@@ -177,11 +220,20 @@ const addProduct = asyncHandler(async (req, res) => {
     throw new AppError("Stock quantity must be a non-negative integer", 400);
   }
 
+  let canonicalState = "Tamil Nadu";
+  if (body.state !== undefined && body.state !== null && String(body.state).trim() !== "") {
+    if (!isServiceAvailableState(body.state)) {
+      throw new AppError("Bylot service is currently available only in Tamil Nadu.", 400);
+    }
+    canonicalState = resolveServiceState(body.state);
+  }
+
+  const categoryId = await resolveCategoryId(body.categoryId, body.category);
+
   // Sellers may set only 'active' or 'inactive' on their own products
   const productStatus = body.status === "inactive" ? "inactive" : (stockQuantity === 0 ? "out_of_stock" : "active");
   const slug = `${slugify(name)}-${Date.now()}`;
   const discount = discountPercent(mrp, sellingPrice);
-  const productItemId = await generateProductItemId();
 
   let imageUrl = body.imageUrl || null;
   if (req.file) {
@@ -190,17 +242,39 @@ const addProduct = asyncHandler(async (req, res) => {
     imageUrl = body.image;
   }
 
-  let canonicalState = "Tamil Nadu";
-  if (body.state !== undefined && body.state !== null && String(body.state).trim() !== "") {
-    if (!isServiceAvailableState(body.state)) {
-      throw new AppError("Bylot service is currently available only in Tamil Nadu.", 400);
+function parseValidCoord(raw, min, max) {
+  if (raw === undefined || raw === null || raw === "") return null;
+  const num = Number(raw);
+  return Number.isFinite(num) && num >= min && num <= max ? Number(num.toFixed(7)) : null;
+}
+
+function extractLocationCoords(rawLocation, rawLat, rawLng) {
+  let latitude = parseValidCoord(rawLat, -90, 90);
+  let longitude = parseValidCoord(rawLng, -180, 180);
+
+  if ((latitude === null || longitude === null) && typeof rawLocation === "string") {
+    const match = rawLocation.match(/(?:[?&](?:q|query)=|@)(-?\d+(?:\.\d+)?),\s*(-?\d+(?:\.\d+)?)/i);
+    if (match) {
+      const parsedLat = parseValidCoord(match[1], -90, 90);
+      const parsedLng = parseValidCoord(match[2], -180, 180);
+      if (parsedLat !== null && parsedLng !== null) {
+        latitude = parsedLat;
+        longitude = parsedLng;
+      }
     }
-    canonicalState = resolveServiceState(body.state);
   }
+
+  return { latitude, longitude };
+}
+
+  const rawLocation = body.location ? String(body.location).trim() : "";
   const country = body.country ? String(body.country).trim() : "India";
   const district = body.district ? String(body.district).trim().slice(0, 100) : null;
-  const city = body.city ? String(body.city).trim().slice(0, 100) : null;
+  const city = body.city
+    ? String(body.city).trim().slice(0, 100)
+    : (rawLocation ? rawLocation.slice(0, 100) : null);
   const locality = body.locality ? String(body.locality).trim().slice(0, 190) : null;
+  const { latitude: parsedLat, longitude: parsedLng } = extractLocationCoords(rawLocation, body.latitude, body.longitude);
 
   const [result] = await pool.execute(
     `INSERT INTO products
@@ -236,12 +310,40 @@ const addProduct = asyncHandler(async (req, res) => {
     ]
   );
 
-  if (submittedPhone) {
-    await pool.execute("UPDATE users SET phone = ? WHERE id = ?", [submittedPhone, req.user.id]);
-    await pool.execute("UPDATE sellers SET contact_phone = ? WHERE id = ?", [submittedPhone, seller.id]);
+  clearHotCache();
+
+  const profileTasks = [];
+  if (submittedPhone && submittedPhone !== req.user.phone) {
+    profileTasks.push(pool.execute("UPDATE users SET phone = ? WHERE id = ?", [submittedPhone, req.user.id]));
   }
 
-  clearHotCache();
+  const sellerUpdates = [];
+  const sellerParams = [];
+  if (submittedPhone && submittedPhone !== seller.contact_phone) {
+    sellerUpdates.push("contact_phone = ?");
+    sellerParams.push(submittedPhone);
+  }
+  if (rawLocation && rawLocation.slice(0, 190) !== seller.address_line1) {
+    sellerUpdates.push("address_line1 = ?");
+    sellerParams.push(rawLocation.slice(0, 190));
+  }
+  if (district && district !== seller.city) {
+    sellerUpdates.push("city = ?");
+    sellerParams.push(district);
+  }
+  if (parsedLat !== null && parsedLng !== null) {
+    sellerUpdates.push("latitude = ?", "longitude = ?");
+    sellerParams.push(parsedLat, parsedLng);
+  }
+  if (sellerUpdates.length > 0) {
+    profileTasks.push(
+      pool.execute(`UPDATE sellers SET ${sellerUpdates.join(", ")} WHERE id = ?`, [...sellerParams, seller.id])
+    );
+  }
+
+  if (profileTasks.length > 0) {
+    await Promise.all(profileTasks);
+  }
   const product = await findProductById(result.insertId, true);
   return success(res, "Product added successfully", product, 201);
   } catch (err) {
@@ -264,11 +366,13 @@ const upsertSellerProfile = asyncHandler(async (req, res) => {
   const existing = await findSellerByUserId(req.user.id);
 
   if (existing) {
-    // CRITICAL SECURITY: Saving a profile MUST NEVER change approval_status or status
+    // CRITICAL SECURITY: Saving a profile MUST NEVER change rejected/inactive seller status
     await pool.execute(
       `UPDATE sellers SET business_name = ?, business_type = ?, gst_number = ?, license_number = ?,
        contact_email = ?, contact_phone = ?, address_line1 = ?, address_line2 = ?, city = ?, state = ?,
-       postal_code = ?, country = ?, latitude = ?, longitude = ?
+       postal_code = ?, country = ?, latitude = ?, longitude = ?,
+       approval_status = CASE WHEN approval_status = 'pending' THEN 'approved' ELSE approval_status END,
+       status = CASE WHEN approval_status = 'pending' THEN 'active' ELSE status END
        WHERE user_id = ?`,
       [
         body.businessName,
@@ -289,12 +393,12 @@ const upsertSellerProfile = asyncHandler(async (req, res) => {
       ]
     );
   } else {
-    // New sellers start as pending. Only an admin can approve a seller.
+    // Direct listing enabled: new seller profiles activate immediately
     await pool.execute(
       `INSERT INTO sellers
        (user_id, business_name, business_type, gst_number, license_number, contact_email, contact_phone,
         address_line1, address_line2, city, state, postal_code, country, latitude, longitude, approval_status, status)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', 'inactive')`,
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'approved', 'active')`,
       [
         req.user.id,
         body.businessName,
@@ -319,7 +423,7 @@ const upsertSellerProfile = asyncHandler(async (req, res) => {
   const updatedSeller = await findSellerByUserId(req.user.id);
   const msg = existing
     ? "Seller profile updated successfully"
-    : "Seller application submitted successfully and is pending administrative review";
+    : "Seller profile activated successfully";
   return success(res, msg, updatedSeller, existing ? 200 : 201);
 });
 
@@ -452,6 +556,7 @@ const editProduct = asyncHandler(async (req, res) => {
     }
   }
 
+  const rawEditCity = req.body.city !== undefined ? req.body.city : req.body.location;
   const updates = {
     category_id: categoryId,
     name: req.body.name ? String(req.body.name).trim() : undefined,
@@ -472,7 +577,7 @@ const editProduct = asyncHandler(async (req, res) => {
     country: req.body.country !== undefined ? String(req.body.country).trim() : undefined,
     state: stateToSet,
     district: req.body.district !== undefined ? (req.body.district ? String(req.body.district).trim().slice(0, 100) : null) : undefined,
-    city: req.body.city !== undefined ? (req.body.city ? String(req.body.city).trim().slice(0, 100) : null) : undefined,
+    city: rawEditCity !== undefined ? (rawEditCity ? String(rawEditCity).trim().slice(0, 100) : null) : undefined,
     locality: req.body.locality !== undefined ? (req.body.locality ? String(req.body.locality).trim().slice(0, 190) : null) : undefined
   };
 
@@ -653,11 +758,24 @@ const listSellerProducts = asyncHandler(async (req, res) => {
   const safeOffset = (safePage - 1) * safeLimit;
 
   const includeDeleted = req.query.includeDeleted === 'true';
-  const statusFilter = includeDeleted ? "1=1" : "status != 'deleted'";
+  const statusFilter = includeDeleted ? "1=1" : "p.status != 'deleted'";
 
   const [[count], [rows]] = await Promise.all([
-    pool.query(`SELECT COUNT(*) AS total FROM products WHERE seller_id = ? AND ${statusFilter}`, [seller.id]),
-    pool.query(`SELECT * FROM products WHERE seller_id = ? AND ${statusFilter} ORDER BY created_at DESC LIMIT ? OFFSET ?`, [seller.id, safeLimit, safeOffset])
+    pool.query(`SELECT COUNT(*) AS total FROM products p WHERE p.seller_id = ? AND ${statusFilter}`, [seller.id]),
+    pool.query(
+      `SELECT p.*,
+              s.business_name AS seller_name,
+              s.contact_phone AS seller_phone,
+              s.address_line1 AS seller_address,
+              s.latitude AS seller_latitude,
+              s.longitude AS seller_longitude
+       FROM products p
+       JOIN sellers s ON s.id = p.seller_id
+       WHERE p.seller_id = ? AND ${statusFilter}
+       ORDER BY p.created_at DESC
+       LIMIT ? OFFSET ?`,
+      [seller.id, safeLimit, safeOffset]
+    )
   ]);
   return success(res, "Seller products fetched successfully", rows, 200, buildMeta(count[0].total, safePage, safeLimit));
 });

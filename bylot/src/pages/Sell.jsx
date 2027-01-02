@@ -4,7 +4,8 @@ import { FaCamera, FaFolderOpen, FaTimes, FaMapMarkerAlt, FaStore } from 'react-
 import PageTransition from '../components/PageTransition';
 import SEOHead from '../components/SEOHead';
 import { pageSEO } from '../utils/seo';
-import { apiRequest } from '../api/backendApi';
+import { apiRequest, clearApiCache, fetchCategories, fetchDistricts, fetchServiceStates } from '../api/backendApi';
+import { optimizeProductImage } from '../utils/imageOptimize';
 import { useAuth } from '../context/AuthContext';
 import '../styles/Sell.css';
 
@@ -45,11 +46,14 @@ export default function Sell() {
     const { user, login, loading: authLoading } = useAuth();
     const cameraInputRef = useRef(null);
     const galleryInputRef = useRef(null);
+    const imageOptimizeRef = useRef(null);
 
     const [form, setForm] = useState(initialForm);
     const [submitting, setSubmitting] = useState(false);
+    const [gpsLoading, setGpsLoading] = useState(false);
     const [error, setError] = useState('');
     const [success, setSuccess] = useState('');
+    const [createdProductId, setCreatedProductId] = useState(null);
     const [showImagePicker, setShowImagePicker] = useState(false);
     const [statesList, setStatesList] = useState(SERVICE_STATES_FALLBACK);
     const [districtsList, setDistrictsList] = useState(TAMIL_NADU_DISTRICTS);
@@ -58,30 +62,24 @@ export default function Sell() {
     );
 
     useEffect(() => {
-        apiRequest('/api/locations/states')
-            .then(data => {
-                if (data?.success && Array.isArray(data.data?.regions) && data.data.regions.length > 0) {
-                    setStatesList(data.data.regions);
-                }
-            })
-            .catch(() => { });
-
-        apiRequest('/api/locations/states/TN/districts')
-            .then(data => {
-                if (data?.success && data.data?.districts?.length > 0) {
-                    setDistrictsList(data.data.districts);
-                }
-            })
-            .catch(() => { });
-
-        apiRequest('/api/categories')
-            .then(data => {
-                const rows = Array.isArray(data?.data) ? data.data : [];
-                if (rows.length > 0) {
-                    setCategoriesList(rows);
-                }
-            })
-            .catch(() => { });
+        let active = true;
+        Promise.allSettled([
+            fetchServiceStates(),
+            fetchDistricts('TN'),
+            fetchCategories(),
+        ]).then(([statesRes, districtsRes, catsRes]) => {
+            if (!active) return;
+            if (statesRes.status === 'fulfilled' && Array.isArray(statesRes.value) && statesRes.value.length > 0) {
+                setStatesList(statesRes.value);
+            }
+            if (districtsRes.status === 'fulfilled' && Array.isArray(districtsRes.value) && districtsRes.value.length > 0) {
+                setDistrictsList(districtsRes.value);
+            }
+            if (catsRes.status === 'fulfilled' && Array.isArray(catsRes.value) && catsRes.value.length > 0) {
+                setCategoriesList(catsRes.value);
+            }
+        });
+        return () => { active = false; };
     }, []);
 
     const handleStateChange = async (e) => {
@@ -90,10 +88,10 @@ export default function Sell() {
         const found = statesList.find(s => s.name === selectedState);
         const code = found?.code || selectedState;
         try {
-            const data = await apiRequest(`/api/locations/states/${encodeURIComponent(code)}/districts`);
-            if (data?.success && data.data?.districts?.length > 0) {
-                setDistrictsList(data.data.districts);
-                set('district', data.data.districts[0]);
+            const districts = await fetchDistricts(code);
+            if (Array.isArray(districts) && districts.length > 0) {
+                setDistrictsList(districts);
+                set('district', districts[0]);
             }
         } catch {
             // keep current districts fallback
@@ -114,47 +112,88 @@ export default function Sell() {
 
     const handleImage = (file) => {
         if (!file) return;
-        const preview = URL.createObjectURL(file);
-        setForm(prev => ({ ...prev, image: file, imagePreview: preview }));
+        setError('');
+        setForm(prev => {
+            if (prev.imagePreview) URL.revokeObjectURL(prev.imagePreview);
+            return { ...prev, image: file, imagePreview: URL.createObjectURL(file) };
+        });
         setShowImagePicker(false);
+
+        // Pre-compress & downscale in the background while user fills the rest of the form
+        const optimizationPromise = optimizeProductImage(file)
+            .then((result) => {
+                const optimizedFile = result?.file || file;
+                if (result?.optimized) {
+                    setForm(prev => (prev.image === file ? { ...prev, image: optimizedFile } : prev));
+                }
+                return optimizedFile;
+            })
+            .catch(() => file);
+
+        imageOptimizeRef.current = { sourceFile: file, promise: optimizationPromise };
     };
 
     const removeImage = () => {
+        imageOptimizeRef.current = null;
         if (form.imagePreview) URL.revokeObjectURL(form.imagePreview);
         setForm(prev => ({ ...prev, image: null, imagePreview: null }));
     };
 
     const handleGPS = () => {
         if (!navigator.geolocation) { setError('Geolocation not supported by this browser'); return; }
+        if (gpsLoading) return;
+        setGpsLoading(true);
+        setError('');
         navigator.geolocation.getCurrentPosition(
             pos => {
                 const { latitude, longitude } = pos.coords;
                 const link = `https://www.google.com/maps?q=${latitude},${longitude}`;
                 setForm(prev => ({ ...prev, latitude, longitude, location: link }));
+                setGpsLoading(false);
             },
-            () => setError('Unable to get location. Please enter address manually.')
+            () => {
+                setGpsLoading(false);
+                setError('Unable to get location. Please enter address manually.');
+            },
+            { enableHighAccuracy: false, timeout: 8000, maximumAge: 60000 }
         );
     };
 
     const handleSubmit = async e => {
         e.preventDefault();
-        setError(''); setSuccess('');
+        if (submitting) return;
+        setError(''); setSuccess(''); setCreatedProductId(null);
 
         const price = Number(form.price);
         const original = Number(form.originalPrice || form.price);
         const cleanPhone = form.phone.trim();
         const phoneDigits = cleanPhone.replace(/\D/g, '');
-        if (!form.name.trim()) return setError('Product name is required.');
-        if (!cleanPhone || phoneDigits.length < 7 || cleanPhone.length > 30) {
-            return setError('Please enter a valid phone number.');
+        const normalizedPhoneDigits = (phoneDigits.length === 12 && phoneDigits.startsWith('91'))
+            ? phoneDigits.slice(2)
+            : phoneDigits;
+        const failValidation = (msg) => {
+            setError(msg);
+            if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+            }
+        };
+        if (!form.name.trim()) return failValidation('Product name is required.');
+        if (!cleanPhone || cleanPhone.length > 30 || normalizedPhoneDigits.length !== 10) {
+            return failValidation('Phone number must be 10 digits (e.g., 9876543210 or +91 98765 43210).');
         }
-        if (!price || price <= 0) return setError('Sale price must be greater than 0.');
-        if (original < price) return setError('Original price must be ≥ sale price.');
-        if (!form.expiryDate) return setError('Expiry date is required.');
-        if (!form.location.trim()) return setError('Location is required.');
+        if (!price || price <= 0) return failValidation('Sale price must be greater than 0.');
+        if (original < price) return failValidation('Original price must be ≥ sale price.');
+        if (!form.expiryDate) return failValidation('Expiry date is required.');
+        if (!form.location.trim()) return failValidation('Location is required.');
+        if (!form.image) return failValidation('Product image is required.');
 
         setSubmitting(true);
         try {
+            let uploadFile = form.image;
+            if (uploadFile && imageOptimizeRef.current?.sourceFile === uploadFile) {
+                uploadFile = await imageOptimizeRef.current.promise;
+            }
+
             const data = new FormData();
             data.append('name', form.name.trim());
             data.append('phone', cleanPhone);
@@ -179,18 +218,39 @@ export default function Sell() {
             data.append('location', form.location.trim());
             if (form.latitude) data.append('latitude', form.latitude);
             if (form.longitude) data.append('longitude', form.longitude);
-            if (form.image) {
-                data.append('image', form.image);
-            } else {
-                data.append('imageUrl', 'https://images.unsplash.com/photo-1563636619-e9143da7973b?auto=format&fit=crop&w=800&q=80');
+            data.append('image', uploadFile);
+
+            const response = await apiRequest('/api/sellers/products', {
+                method: 'POST',
+                body: data,
+                timeoutMs: 45000,
+            });
+            clearApiCache();
+
+            if (user && (user.role === 'customer' || cleanPhone !== user.phone)) {
+                login({
+                    ...user,
+                    role: user.role === 'admin' ? 'admin' : 'seller',
+                    phone: cleanPhone,
+                });
             }
 
-            await apiRequest('/api/sellers/products', { method: 'POST', body: data });
-            if (user && cleanPhone !== user.phone) {
-                login({ ...user, phone: cleanPhone });
-            }
-            setSuccess('Listing created successfully! Redirecting…');
-            setTimeout(() => navigate('/sell'), 1500);
+            imageOptimizeRef.current = null;
+            setForm(prev => {
+                if (prev.imagePreview) URL.revokeObjectURL(prev.imagePreview);
+                return {
+                    ...initialForm,
+                    phone: cleanPhone,
+                    state: prev.state,
+                    district: prev.district,
+                    locality: prev.locality,
+                    location: prev.location,
+                    latitude: prev.latitude,
+                    longitude: prev.longitude,
+                };
+            });
+            setCreatedProductId(response?.data?.id || null);
+            setSuccess('Listing created successfully!');
         } catch (err) {
             setError(err.message || 'Failed to create listing. Please try again.');
         } finally {
@@ -218,7 +278,19 @@ export default function Sell() {
 
                     {/* ── Alerts ── */}
                     {error && <div className="sell-alert sell-alert--error" role="alert">{error}</div>}
-                    {success && <div className="sell-alert sell-alert--success" role="status">{success}</div>}
+                    {success && (
+                        <div className="sell-alert sell-alert--success" role="status">
+                            <span>{success} </span>
+                            {createdProductId && (
+                                <Link to={`/product/${createdProductId}`} style={{ fontWeight: 700, marginLeft: '0.35rem', color: 'inherit', textDecoration: 'underline' }}>
+                                    View listing
+                                </Link>
+                            )}
+                            <Link to="/profile" style={{ fontWeight: 700, marginLeft: '0.6rem', color: 'inherit', textDecoration: 'underline' }}>
+                                My listings
+                            </Link>
+                        </div>
+                    )}
 
                     <form onSubmit={handleSubmit} className="sell-form" noValidate>
                         {/* Product Name & Seller Phone Number */}
@@ -377,8 +449,8 @@ export default function Sell() {
                                     placeholder="Street address or paste Google Maps link"
                                     required
                                 />
-                                <button type="button" className="sell-gps-btn" onClick={handleGPS}>
-                                    <FaMapMarkerAlt /> GPS
+                                <button type="button" className="sell-gps-btn" onClick={handleGPS} disabled={gpsLoading}>
+                                    <FaMapMarkerAlt /> {gpsLoading ? 'Locating…' : 'GPS'}
                                 </button>
                             </div>
                         </div>
@@ -397,7 +469,7 @@ export default function Sell() {
 
                         {/* ── Image upload ── */}
                         <div className="sell-field">
-                            <label className="sell-label">Product Image</label>
+                            <label className="sell-label">Product Image <span className="sell-required">*</span></label>
 
                             {form.imagePreview ? (
                                 <div className="sell-image-preview">
@@ -455,7 +527,7 @@ export default function Sell() {
                                 </>
                             )}
                             <p className="sell-upload-footnote">
-                                Optional — a default image will be used if none is uploaded.
+                                Required — upload a clear product photo from camera or gallery.
                             </p>
                         </div>
 

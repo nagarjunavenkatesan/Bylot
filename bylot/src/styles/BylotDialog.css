@@ -1,0 +1,125 @@
+.bylot-dialog-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 10050;
+    background: rgba(11, 12, 14, 0.68);
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1rem;
+    animation: bylotDialogFade 140ms ease-out;
+}
+
+.bylot-dialog-card {
+    width: 100%;
+    max-width: 420px;
+    background: var(--bg-solid, #ffffff);
+    color: var(--text-main, #181614);
+    border: 1px solid var(--border, #e6dfd3);
+    border-radius: 16px;
+    padding: 1.35rem 1.45rem;
+    box-shadow: var(--shadow-lg, 0 20px 45px rgba(0, 0, 0, 0.35));
+    animation: bylotDialogPop 160ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.bylot-dialog-card--danger {
+    border-top: 3px solid var(--error, #dc2626);
+}
+
+.bylot-dialog-card--success {
+    border-top: 3px solid var(--accent, #059669);
+}
+
+.bylot-dialog-card--info,
+.bylot-dialog-card--warning {
+    border-top: 3px solid var(--primary, #0f766e);
+}
+
+.bylot-dialog-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 0.75rem;
+    margin-bottom: 0.85rem;
+}
+
+.bylot-dialog-brand {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+}
+
+.bylot-dialog-logo {
+    width: 30px;
+    height: 30px;
+    border-radius: 8px;
+    object-fit: contain;
+    flex-shrink: 0;
+}
+
+.bylot-dialog-badge {
+    display: inline-block;
+    font-size: 0.72rem;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--primary, #0f766e);
+    margin-bottom: 0.1rem;
+}
+
+.bylot-dialog-title {
+    margin: 0;
+    font-size: 1.08rem;
+    font-weight: 800;
+    color: var(--text-main, #181614);
+}
+
+.bylot-dialog-close {
+    width: 32px;
+    height: 32px;
+    border-radius: 8px;
+    border: 1px solid var(--border, #e6dfd3);
+    background: var(--bg-subtle, #f2ece1);
+    color: var(--text-main, #181614);
+    font-weight: 700;
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+    flex-shrink: 0;
+}
+
+.bylot-dialog-close:hover {
+    background: var(--bg-surface-hover, #ffffff);
+    border-color: var(--primary, #0f766e);
+}
+
+.bylot-dialog-message {
+    margin: 0 0 1.3rem;
+    font-size: 0.95rem;
+    line-height: 1.55;
+    color: var(--text-muted, #57524c);
+    word-break: break-word;
+}
+
+.bylot-dialog-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.65rem;
+    flex-wrap: wrap;
+}
+
+.bylot-dialog-actions .btn {
+    min-width: 92px;
+}
+
+@keyframes bylotDialogFade {
+    from { opacity: 0; }
+    to { opacity: 1; }
+}
+
+@keyframes bylotDialogPop {
+    from { opacity: 0; transform: scale(0.96) translateY(6px); }
+    to { opacity: 1; transform: scale(1) translateY(0); }
+}

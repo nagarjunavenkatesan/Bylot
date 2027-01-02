@@ -6,6 +6,10 @@ const { v4: uuid } = require("uuid");
 const env = require("../config/env");
 const AppError = require("../utils/AppError");
 
+// Bound libvips worker threads & cache so shared cPanel/CloudLinux hosting never hits NPROC/memory caps
+sharp.concurrency(Math.min(Math.max(1, Number(process.env.SHARP_CONCURRENCY || 1)), 4));
+sharp.cache({ memory: 32, files: 0, items: 20 });
+
 const uploadRoot = path.resolve(process.cwd(), env.uploadDir);
 if (!fs.existsSync(uploadRoot)) fs.mkdirSync(uploadRoot, { recursive: true });
 
@@ -72,8 +76,9 @@ async function processUploadedImage(req, res, next) {
       fs.mkdirSync(folderPath, { recursive: true });
     }
 
-    // Inspect image metadata to prevent image decompression bomb attacks
-    const metadata = await sharp(req.file.buffer).metadata();
+    // Inspect image metadata once to prevent image decompression bomb attacks
+    const basePipeline = sharp(req.file.buffer, { limitInputPixels: 100000000, failOn: "none" });
+    const metadata = await basePipeline.metadata();
     if (!metadata || !metadata.width || !metadata.height) {
       return next(new AppError("Corrupted image file or unreadable dimensions.", 400));
     }
@@ -83,32 +88,28 @@ async function processUploadedImage(req, res, next) {
       return next(new AppError("Image dimensions exceed maximum allowed limits (max 8000x8000 pixels).", 400));
     }
 
-    // Always generate a random server-side filename and re-encode to WebP
+    // Always generate a random server-side filename and re-encode to WebP in parallel
     const filename = `${uuid()}.webp`;
     const targetPath = path.join(folderPath, filename);
-
-    // Re-encode with sharp: max dimension 1920x1080, strip metadata, quality 82
-    await sharp(req.file.buffer)
-      .rotate()
-      .resize({ width: 1920, height: 1080, fit: "inside", withoutEnlargement: true })
-      .webp({ quality: 82 })
-      .toFile(targetPath);
-
-    // Generate optimized thumbnail version for listing cards
     const thumbFilename = filename.replace(".webp", "_thumb.webp");
     const thumbPath = path.join(folderPath, thumbFilename);
-    try {
-      await sharp(req.file.buffer)
-        .rotate()
-        .resize({ width: 400, height: 300, fit: "cover" })
-        .webp({ quality: 78 })
-        .toFile(thumbPath);
-    } catch {
-      // Graceful fallback if thumbnail generation fails
-    }
 
-    const targetStat = fs.statSync(targetPath);
-    recordUploadUsage(req.user?.id, targetStat.size);
+    const oriented = basePipeline.rotate();
+    const [targetInfo] = await Promise.all([
+      oriented
+        .clone()
+        .resize({ width: 1920, height: 1080, fit: "inside", withoutEnlargement: true })
+        .webp({ quality: 82, effort: 2 })
+        .toFile(targetPath),
+      oriented
+        .clone()
+        .resize({ width: 400, height: 300, fit: "cover" })
+        .webp({ quality: 78, effort: 2 })
+        .toFile(thumbPath)
+        .catch(() => null)
+    ]);
+
+    recordUploadUsage(req.user?.id, targetInfo?.size || 0);
 
     req.file.filename = filename;
     req.file.path = targetPath;

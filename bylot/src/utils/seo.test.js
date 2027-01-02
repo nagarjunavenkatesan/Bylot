@@ -14,7 +14,11 @@ import {
   itemListSEO,
   ORGANISATION_SD,
   WEBSITE_SD,
+  TAMIL_NADU_CITIES,
+  CATEGORY_GUIDES,
+  CORE_FAQS,
 } from './seo.js';
+import { detectAiReferrer } from './analytics.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, '..', '..');
@@ -94,4 +98,46 @@ test('index.html and public/robots.txt include aligned SEO tags and sitemap dire
   const robotsTxt = fs.readFileSync(path.join(rootDir, 'public', 'robots.txt'), 'utf8');
   assert.match(robotsTxt, /Sitemap:\s*https:\/\/bylot\.in\/sitemap\.xml/);
   assert.match(robotsTxt, /Disallow:\s*\/admin/);
+  assert.match(robotsTxt, /Allow:\s*\/uploads\//);
+  assert.match(robotsTxt, /Allow:\s*\/llms\.txt/);
+  assert.match(robotsTxt, /User-agent:\s*OAI-SearchBot/);
+
+  const llmsTxt = fs.readFileSync(path.join(rootDir, 'public', 'llms.txt'), 'utf8');
+  assert.match(llmsTxt, /https:\/\/bylot\.in/);
+  assert.match(llmsTxt, /Tamil Nadu/);
+});
+
+test('AEO and GEO shared content lists Tamil Nadu cities, category guides, and FAQs', () => {
+  assert.equal(TAMIL_NADU_CITIES.length, 10);
+  assert.ok(CATEGORY_GUIDES['untouched-food']);
+  assert.ok(CORE_FAQS.length >= 13);
+  assert.ok(CORE_FAQS.some((f) => /discounted groceries nearby/i.test(f.question)));
+  assert.ok(Array.isArray(ORGANISATION_SD.areaServed.containsPlace));
+  assert.equal(ORGANISATION_SD.areaServed.containsPlace.length, 10);
+});
+
+test('productSEO marks expired products as noindex, follow and OutOfStock', () => {
+  const yesterday = new Date(Date.now() - 86400000).toISOString().split('T')[0];
+  const expiredSeo = productSEO({
+    id: 99,
+    name: 'Expired Curd',
+    selling_price: 20,
+    mrp: 40,
+    stock_quantity: 3,
+    expiry_date: yesterday,
+    status: 'active',
+  });
+  assert.equal(expiredSeo.noindex, true);
+  assert.equal(expiredSeo.robots, 'noindex, follow');
+  assert.equal(expiredSeo.structuredData.offers.availability, 'https://schema.org/OutOfStock');
+});
+
+test('ORGANISATION_SD exposes verified BYLOT alternate names without unverified handles and detects AI referrers', () => {
+  assert.equal(ORGANISATION_SD.name, 'BYLOT');
+  assert.ok(ORGANISATION_SD.alternateName.includes('Bylot'));
+  assert.ok(ORGANISATION_SD.alternateName.includes('Bylot Marketplace'));
+  assert.ok(!JSON.stringify(ORGANISATION_SD).includes('twitter.com'));
+  assert.equal(detectAiReferrer('https://chatgpt.com/c/abc')?.source, 'ChatGPT Search');
+  assert.equal(detectAiReferrer('https://www.perplexity.ai/search/bylot')?.source, 'Perplexity');
+  assert.equal(detectAiReferrer('https://www.google.com/'), null);
 });
