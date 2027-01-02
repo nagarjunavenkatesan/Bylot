@@ -202,8 +202,33 @@ const ProductDetails = () => {
                         </div>
                         <div className="info-row">
                             <span className="label">Location:</span>
-                            <span className="value">{product.location || 'Not specified'}</span>
+                            <span className="value" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '0.5rem' }}>
+                                <span>{product.location || 'Not specified'}</span>
+                                {product.mapUrl && /^https?:\/\//i.test(product.mapUrl) && (
+                                    <a
+                                        href={product.mapUrl}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        style={{ color: 'var(--primary)', fontWeight: 700, textDecoration: 'underline' }}
+                                    >
+                                        Open in Google Maps ↗
+                                    </a>
+                                )}
+                            </span>
                         </div>
+                        {product.seller_phone && (
+                            <div className="info-row">
+                                <span className="label">Phone:</span>
+                                <span className="value">
+                                    <a
+                                        href={`tel:${String(product.seller_phone).replace(/[^\d+\-()\s]/g, '')}`}
+                                        style={{ color: 'var(--primary)', fontWeight: 700, textDecoration: 'underline' }}
+                                    >
+                                        {product.seller_phone}
+                                    </a>
+                                </span>
+                            </div>
+                        )}
                         <div className="info-row">
                             <span className="label">Seller:</span>
                             <span className="value">
@@ -227,7 +252,18 @@ const ProductDetails = () => {
                                     <Button variant="danger" onClick={handleDelete} disabled={deleting}>{deleting ? 'Deleting...' : 'Delete Item'}</Button>
                                 </div>
                             ) : (
-                                <Button variant="primary" size="lg" className="w-full" onClick={() => product.seller_id && navigate(`/seller/${product.seller_id}`)}>Contact Seller</Button>
+                                <div style={{ display: 'grid', gridTemplateColumns: product.seller_phone ? '1fr 1fr' : '1fr', gap: '0.75rem', width: '100%' }}>
+                                    {product.seller_phone && (
+                                        <a
+                                            href={`tel:${String(product.seller_phone).replace(/[^\d+\-()\s]/g, '')}`}
+                                            className="btn btn-primary btn-lg w-full"
+                                            style={{ textDecoration: 'none' }}
+                                        >
+                                            Call Seller
+                                        </a>
+                                    )}
+                                    <Button variant={product.seller_phone ? 'outline' : 'primary'} size="lg" className="w-full" onClick={() => product.seller_id && navigate(`/seller/${product.seller_id}`)}>Contact Seller</Button>
+                                </div>
                             )}
                             <Button variant="outline" size="lg" className="w-full" onClick={handleShare}>Share</Button>
                         </div>

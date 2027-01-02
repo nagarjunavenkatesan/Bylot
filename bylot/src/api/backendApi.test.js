@@ -15,6 +15,7 @@ import {
   fetchProductsPage,
   fetchServiceStates,
   getAccessToken,
+  normalizeProduct,
   setAccessToken,
   silentRefresh,
   uploadProduct,
@@ -355,6 +356,24 @@ test('FormData uploads get extended timeout while JSON requests keep default tim
     fd.append('name', 'Quick Dairy Pack');
     const created = await uploadProduct(fd);
     assert.equal(created.data.id, 99);
+
+    // Verify raw seller product DB rows normalize uploaded image_url, location link, phone, and district cleanly
+    const normalizedSellerRow = normalizeProduct({
+      id: 42,
+      product_item_id: 'PRD-KSQTQE',
+      name: 'Tomato',
+      selling_price: 40,
+      mrp: 70,
+      image_url: '/uploads/products/test-tomato.webp',
+      city: 'https://www.google.com/maps?q=11.6643,78.1460',
+      district: 'Salem',
+      locality: 'Hasthampatti',
+      seller_phone: '9876543210',
+    });
+    assert.equal(normalizedSellerRow.image, '/uploads/products/test-tomato.webp');
+    assert.equal(normalizedSellerRow.location, 'Hasthampatti, Salem');
+    assert.equal(normalizedSellerRow.mapUrl, 'https://www.google.com/maps?q=11.6643,78.1460');
+    assert.equal(normalizedSellerRow.seller_phone, '9876543210');
   } finally {
     clearApiCache();
     globalThis.fetch = originalFetch;

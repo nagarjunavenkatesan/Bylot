@@ -32,7 +32,9 @@ const SellerDetails = () => {
                 setSeller({
                     displayName: product.seller_name || 'BYLOT Local Seller',
                     joined: 'BYLOT Local Storefront',
-                    location: product.city || product.location || 'Tamil Nadu',
+                    location: product.location || product.city || 'Tamil Nadu',
+                    mapUrl: product.mapUrl || null,
+                    phone: product.seller_phone || null,
                     description: `Active discounted and near-expiry product listings from ${product.seller_name || 'this local seller'} on BYLOT.`,
                     image: '/bylot-logo.png',
                 });
@@ -93,7 +95,33 @@ const SellerDetails = () => {
                         />
                         <div className="seller-info">
                             <h1>{seller.displayName}</h1>
-                            <p className="location">{seller.location}</p>
+                            <p className="location">
+                                {seller.location}
+                                {seller.mapUrl && /^https?:\/\//i.test(seller.mapUrl) && (
+                                    <>
+                                        {' · '}
+                                        <a
+                                            href={seller.mapUrl}
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                            style={{ color: 'var(--primary)', fontWeight: 700, textDecoration: 'underline' }}
+                                        >
+                                            Open in Google Maps ↗
+                                        </a>
+                                    </>
+                                )}
+                            </p>
+                            {seller.phone && (
+                                <p style={{ margin: '0.25rem 0', fontWeight: 700 }}>
+                                    Phone:{' '}
+                                    <a
+                                        href={`tel:${String(seller.phone).replace(/[^\d+\-()\s]/g, '')}`}
+                                        style={{ color: 'var(--primary)', textDecoration: 'underline' }}
+                                    >
+                                        {seller.phone}
+                                    </a>
+                                </p>
+                            )}
                             <div className="rating"><span className="star">✓</span> {seller.joined}</div>
                         </div>
                     </div>

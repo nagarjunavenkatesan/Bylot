@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
 import Card from './Card';
 import { FaTrash, FaEdit, FaFlag } from 'react-icons/fa';
-import { apiRequest, getAccessToken, deleteProduct } from '../api/backendApi';
+import { apiRequest, getAccessToken, deleteProduct, resolveImageUrl } from '../api/backendApi';
 import { useAuth } from '../context/AuthContext';
 import { useDialog } from '../context/DialogContext';
 import { getProductPricing } from '../utils/pricing';
@@ -74,6 +74,11 @@ const ProductCard = ({ product, isOwner, onDelete, isAdmin, onAdminDelete, topHe
     );
     const isNearExpiry = !isExpired && (product.expiryStatus === 'Near Expiry' || product.expiryStatus === 'Expiring Soon');
 
+    const resolvedMainImage = product.image || (product.image_url ? resolveImageUrl(product.image_url) : '');
+    const initialCardImage = (/\.webp(\?.*)?$/i.test(resolvedMainImage) && !/_thumb\.webp(\?.*)?$/i.test(resolvedMainImage))
+        ? resolvedMainImage.replace(/\.webp(\?.*)?$/i, '_thumb.webp$1')
+        : (resolvedMainImage || '/hero-market.jpg');
+
     return (
         <Card className={`listing-card ${isSelected ? 'is-selected' : ''} ${className}`.trim()}>
 
@@ -88,7 +93,7 @@ const ProductCard = ({ product, isOwner, onDelete, isAdmin, onAdminDelete, topHe
             <Link to={`/product/${product.id}`} style={{ display: 'block', color: 'inherit' }}>
                 <div className="listing-image-container">
                     <img
-                        src={(product.image || '').includes('.webp') && !(product.image || '').includes('_thumb.webp') ? product.image.replace('.webp', '_thumb.webp') : (product.image || '/hero-market.jpg')}
+                        src={initialCardImage}
                         alt={product.name ? `Buy ${product.name} near-expiry deal` : 'Product image'}
                         className="card-image"
                         width="300"
@@ -98,9 +103,9 @@ const ProductCard = ({ product, isOwner, onDelete, isAdmin, onAdminDelete, topHe
                         onError={e => {
                             const img = e.currentTarget;
                             const step = img.dataset.fallbackStep || '0';
-                            if (step === '0' && img.src.includes('_thumb.webp') && product.image) {
+                            if (step === '0' && img.src.includes('_thumb.webp') && resolvedMainImage) {
                                 img.dataset.fallbackStep = '1';
-                                img.src = product.image;
+                                img.src = resolvedMainImage;
                             } else if (step !== '2') {
                                 img.dataset.fallbackStep = '2';
                                 img.src = '/hero-market.jpg';

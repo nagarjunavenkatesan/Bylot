@@ -6,7 +6,7 @@ import SEOHead from '../components/SEOHead';
 import { pageSEO } from '../utils/seo';
 import { useAuth } from '../context/AuthContext';
 import { useDialog } from '../context/DialogContext';
-import { deleteProduct, fetchProducts, apiRequest } from '../api/backendApi';
+import { deleteProduct, fetchProducts, apiRequest, normalizeProduct } from '../api/backendApi';
 
 const profileSEO = pageSEO({
     title: 'My Profile & Account',
@@ -34,7 +34,7 @@ const Profile = () => {
                 const sellerProductsRes = await apiRequest('/api/sellers/products');
                 const products = sellerProductsRes?.data || sellerProductsRes;
                 if (Array.isArray(products)) {
-                    setMyItems(products);
+                    setMyItems(products.map(normalizeProduct).filter(Boolean));
                     return;
                 }
             } catch {

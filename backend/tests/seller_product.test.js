@@ -325,10 +325,16 @@ describe("Seller and Product Rule Tests", () => {
         sellingPrice: 25,
         mrp: 40,
         stockQuantity: 3,
-        phone: "+91 98765 43210"
+        phone: "+91 98765 43210",
+        location: "https://www.google.com/maps?q=11.6643,78.1460",
+        district: "Salem"
       });
     expect(okRes.status).toBe(201);
     testProducts.push(okRes.body.data.id);
+    expect(okRes.body.data.city).toBe("https://www.google.com/maps?q=11.6643,78.1460");
+    expect(okRes.body.data.seller_phone).toBe("+91 98765 43210");
+    expect(Number(okRes.body.data.seller_latitude)).toBeCloseTo(11.6643, 3);
+    expect(Number(okRes.body.data.seller_longitude)).toBeCloseTo(78.146, 3);
 
     const [[updatedUser]] = await pool.execute("SELECT phone FROM users WHERE id = ?", [user.id]);
     const [[updatedSeller]] = await pool.execute("SELECT contact_phone FROM sellers WHERE id = ?", [seller.id]);

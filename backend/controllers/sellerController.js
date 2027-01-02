@@ -242,10 +242,39 @@ const addProduct = asyncHandler(async (req, res) => {
     imageUrl = body.image;
   }
 
+function parseValidCoord(raw, min, max) {
+  if (raw === undefined || raw === null || raw === "") return null;
+  const num = Number(raw);
+  return Number.isFinite(num) && num >= min && num <= max ? Number(num.toFixed(7)) : null;
+}
+
+function extractLocationCoords(rawLocation, rawLat, rawLng) {
+  let latitude = parseValidCoord(rawLat, -90, 90);
+  let longitude = parseValidCoord(rawLng, -180, 180);
+
+  if ((latitude === null || longitude === null) && typeof rawLocation === "string") {
+    const match = rawLocation.match(/(?:[?&](?:q|query)=|@)(-?\d+(?:\.\d+)?),\s*(-?\d+(?:\.\d+)?)/i);
+    if (match) {
+      const parsedLat = parseValidCoord(match[1], -90, 90);
+      const parsedLng = parseValidCoord(match[2], -180, 180);
+      if (parsedLat !== null && parsedLng !== null) {
+        latitude = parsedLat;
+        longitude = parsedLng;
+      }
+    }
+  }
+
+  return { latitude, longitude };
+}
+
+  const rawLocation = body.location ? String(body.location).trim() : "";
   const country = body.country ? String(body.country).trim() : "India";
   const district = body.district ? String(body.district).trim().slice(0, 100) : null;
-  const city = body.city ? String(body.city).trim().slice(0, 100) : null;
+  const city = body.city
+    ? String(body.city).trim().slice(0, 100)
+    : (rawLocation ? rawLocation.slice(0, 100) : null);
   const locality = body.locality ? String(body.locality).trim().slice(0, 190) : null;
+  const { latitude: parsedLat, longitude: parsedLng } = extractLocationCoords(rawLocation, body.latitude, body.longitude);
 
   const [result] = await pool.execute(
     `INSERT INTO products
@@ -283,17 +312,39 @@ const addProduct = asyncHandler(async (req, res) => {
 
   clearHotCache();
 
-  const postInsertTasks = [findProductById(result.insertId, true)];
-  if (submittedPhone) {
-    if (submittedPhone !== req.user.phone) {
-      postInsertTasks.push(pool.execute("UPDATE users SET phone = ? WHERE id = ?", [submittedPhone, req.user.id]));
-    }
-    if (submittedPhone !== seller.contact_phone) {
-      postInsertTasks.push(pool.execute("UPDATE sellers SET contact_phone = ? WHERE id = ?", [submittedPhone, seller.id]));
-    }
+  const profileTasks = [];
+  if (submittedPhone && submittedPhone !== req.user.phone) {
+    profileTasks.push(pool.execute("UPDATE users SET phone = ? WHERE id = ?", [submittedPhone, req.user.id]));
   }
 
-  const [product] = await Promise.all(postInsertTasks);
+  const sellerUpdates = [];
+  const sellerParams = [];
+  if (submittedPhone && submittedPhone !== seller.contact_phone) {
+    sellerUpdates.push("contact_phone = ?");
+    sellerParams.push(submittedPhone);
+  }
+  if (rawLocation && rawLocation.slice(0, 190) !== seller.address_line1) {
+    sellerUpdates.push("address_line1 = ?");
+    sellerParams.push(rawLocation.slice(0, 190));
+  }
+  if (district && district !== seller.city) {
+    sellerUpdates.push("city = ?");
+    sellerParams.push(district);
+  }
+  if (parsedLat !== null && parsedLng !== null) {
+    sellerUpdates.push("latitude = ?", "longitude = ?");
+    sellerParams.push(parsedLat, parsedLng);
+  }
+  if (sellerUpdates.length > 0) {
+    profileTasks.push(
+      pool.execute(`UPDATE sellers SET ${sellerUpdates.join(", ")} WHERE id = ?`, [...sellerParams, seller.id])
+    );
+  }
+
+  if (profileTasks.length > 0) {
+    await Promise.all(profileTasks);
+  }
+  const product = await findProductById(result.insertId, true);
   return success(res, "Product added successfully", product, 201);
   } catch (err) {
     if (req.file) {
@@ -505,6 +556,7 @@ const editProduct = asyncHandler(async (req, res) => {
     }
   }
 
+  const rawEditCity = req.body.city !== undefined ? req.body.city : req.body.location;
   const updates = {
     category_id: categoryId,
     name: req.body.name ? String(req.body.name).trim() : undefined,
@@ -525,7 +577,7 @@ const editProduct = asyncHandler(async (req, res) => {
     country: req.body.country !== undefined ? String(req.body.country).trim() : undefined,
     state: stateToSet,
     district: req.body.district !== undefined ? (req.body.district ? String(req.body.district).trim().slice(0, 100) : null) : undefined,
-    city: req.body.city !== undefined ? (req.body.city ? String(req.body.city).trim().slice(0, 100) : null) : undefined,
+    city: rawEditCity !== undefined ? (rawEditCity ? String(rawEditCity).trim().slice(0, 100) : null) : undefined,
     locality: req.body.locality !== undefined ? (req.body.locality ? String(req.body.locality).trim().slice(0, 190) : null) : undefined
   };
 
@@ -706,11 +758,24 @@ const listSellerProducts = asyncHandler(async (req, res) => {
   const safeOffset = (safePage - 1) * safeLimit;
 
   const includeDeleted = req.query.includeDeleted === 'true';
-  const statusFilter = includeDeleted ? "1=1" : "status != 'deleted'";
+  const statusFilter = includeDeleted ? "1=1" : "p.status != 'deleted'";
 
   const [[count], [rows]] = await Promise.all([
-    pool.query(`SELECT COUNT(*) AS total FROM products WHERE seller_id = ? AND ${statusFilter}`, [seller.id]),
-    pool.query(`SELECT * FROM products WHERE seller_id = ? AND ${statusFilter} ORDER BY created_at DESC LIMIT ? OFFSET ?`, [seller.id, safeLimit, safeOffset])
+    pool.query(`SELECT COUNT(*) AS total FROM products p WHERE p.seller_id = ? AND ${statusFilter}`, [seller.id]),
+    pool.query(
+      `SELECT p.*,
+              s.business_name AS seller_name,
+              s.contact_phone AS seller_phone,
+              s.address_line1 AS seller_address,
+              s.latitude AS seller_latitude,
+              s.longitude AS seller_longitude
+       FROM products p
+       JOIN sellers s ON s.id = p.seller_id
+       WHERE p.seller_id = ? AND ${statusFilter}
+       ORDER BY p.created_at DESC
+       LIMIT ? OFFSET ?`,
+      [seller.id, safeLimit, safeOffset]
+    )
   ]);
   return success(res, "Seller products fetched successfully", rows, 200, buildMeta(count[0].total, safePage, safeLimit));
 });

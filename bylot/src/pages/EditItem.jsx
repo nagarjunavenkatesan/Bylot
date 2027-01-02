@@ -56,7 +56,7 @@ const EditItem = () => {
                     stockQuantity: d.stock_quantity !== undefined && d.stock_quantity !== null ? String(d.stock_quantity) : '0',
                     category: d.category_name || d.category || 'Vegetables',
                     expiryDate: formattedExpiryDate,
-                    location: d.city || d.location || '',
+                    location: d.city || d.location || d.seller_address || d.district || '',
                 });
             })
             .catch(async err => {

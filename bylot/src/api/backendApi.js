@@ -496,6 +496,23 @@ export function normalizeProduct(product) {
         || (product.id ? `PRD-${String(product.id).padStart(6, '0')}` : 'PRD-000000');
 
     const expiryInfo = calculateExpiryInfo(product.expiry_date, product.expiry);
+    const rawLocation = String(product.location || product.city || product.seller_address || product.address_line1 || '').trim();
+    const isMapUrl = /^https?:\/\/(www\.)?(google\.[^/]+\/maps|maps\.google\.|maps\.app\.goo\.gl|goo\.gl\/maps)/i.test(rawLocation);
+    const isSafeHttpUrl = /^https?:\/\//i.test(rawLocation);
+    const areaLabel = [product.locality, product.district, product.state].filter(Boolean).join(', ');
+    const latNum = product.seller_latitude != null ? Number(product.seller_latitude) : (product.latitude != null ? Number(product.latitude) : null);
+    const lngNum = product.seller_longitude != null ? Number(product.seller_longitude) : (product.longitude != null ? Number(product.longitude) : null);
+    const hasCoords = latNum != null && lngNum != null && !Number.isNaN(latNum) && !Number.isNaN(lngNum);
+    const mapUrl = isMapUrl
+        ? rawLocation
+        : (hasCoords
+            ? `https://www.google.com/maps?q=${latNum},${lngNum}`
+            : (!isSafeHttpUrl && (rawLocation || areaLabel)
+                ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(rawLocation || areaLabel)}`
+                : null));
+    const displayLocation = isMapUrl
+        ? (areaLabel || 'Shop location on Google Maps')
+        : (rawLocation || areaLabel || 'Available from Bylot seller');
 
     return {
         ...product,
@@ -510,12 +527,15 @@ export function normalizeProduct(product) {
         expiryBadgeClass: expiryInfo.badgeClass,
         isExpired: expiryInfo.isExpired,
         daysRemaining: expiryInfo.daysRemaining,
-        location: product.location ?? product.city ?? product.address_line1 ?? 'Available from Bylot seller',
+        location: displayLocation,
+        mapUrl,
         distance: product.distance != null ? Number(product.distance) : (product.distance_km != null ? Number(product.distance_km) : null),
         category: product.category ?? product.category_name ?? 'All',
         seller_id: product.seller_id || product.sellerId || 1,
         seller_user_id: product.seller_user_id || product.sellerUserId || null,
         seller_name: product.seller_name || product.business_name || 'Bylot Verified Seller',
+        seller_phone: product.seller_phone || product.contact_phone || product.phone || null,
+        seller_address: product.seller_address || product.address_line1 || null,
         description: product.description || 'Quality near-expiry product available at discounted rates.'
     };
 }
